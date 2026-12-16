@@ -1,5 +1,5 @@
 /* Crewora: guarda la web para que abra rápido y sin conexión. Los datos siempre se piden a Supabase. */
-const CACHE = 'crewora-v17';
+const CACHE = 'crewora-v18';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));

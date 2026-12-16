@@ -399,7 +399,7 @@ function checks(inc,out,meta,P){
   P=P||{c:crew(S.uid),sched:S.sched,self:true};const c=P.c||{},R=[];
   if(!c.puesto)R.push(['warn',P.self?'Completa tu perfil para comprobar puesto y flota':'Sin perfil completo']);
   else if(inc&&meta.puesto)R.push(meta.puesto===c.puesto?['ok','Mismo puesto ('+PL(c.puesto)+')']:canDo(meta.puesto,c.puesto,c.company)?['ok','Servicio de '+PL(meta.puesto)+': '+(P.self?'puedes hacerlo':'puede hacerlo')+' como '+PL(c.puesto).toLowerCase()]:['err','Servicio de '+PL(meta.puesto)+': solo pueden cogerlo '+(meta.puesto==='SOB'?'sobrecargos':PL(meta.puesto))]);
-  if(inc&&!DAY(inc.type)&&meta.flota&&famsOf(c).length){const fm=IMP.fleet(meta.flota)||meta.flota;R.push(famsOf(c).includes(fm)?['ok','Habilitación '+fm]:['err',(P.self?'No vuelas ':'No vuela ')+fm])}
+  if(inc&&!DAY(inc.type)&&meta.flota&&famsOf(c).length){const FM=[...new Set(String(meta.flota).split('/').map(f=>IMP.fleet(f)||f).filter(Boolean))],no=FM.filter(f=>!famsOf(c).includes(f));R.push(no.length?['err',(P.self?'No vuelas ':'No vuela ')+no.join(' ni ')]:['ok','Habilitación '+FM.join(' y ')])}
   if(meta.base&&c.base&&meta.base!==c.base)R.push(['warn','Base distinta ('+meta.base+' y '+c.base+')']);
   {const SV=S.companies[c.company]?.settings?.reglas?.[GRP(c.puesto)]?.soloVueloPorVuelo,isV=a=>a&&a.type==='vuelo',fl=isV(inc)?inc:isV(out)?out:null,oth=fl===inc?out:inc;
     if(SV&&!meta.parcial&&fl&&(!oth||DAY(oth.type))){const f=IMP.fleet(fl.flota||meta.flota||''),ex=(SV.excepciones||[]).find(e=>String(fl.route||'').includes(e.ruta));
@@ -410,7 +410,7 @@ function checks(inc,out,meta,P){
   const RG0=S.companies[c.company]?.settings?.reglas?.[GRP(c.puesto)]||{};
   if(RG0.antelacionH&&P.self){const w0=Math.min(wi.s,(win(out)||{s:Infinity}).s),left=w0-Date.now();
     if(left<RG0.antelacionH*36e5)R.push(['err',(left<0?'Esa fecha ya ha pasado':'Faltan menos de '+RG0.antelacionH+' h')+': los cambios se piden con '+RG0.antelacionH+' h de antelación'+(RG0.ref?' — convenio '+(RG0.arts?.antelacion||'art. 5.5.5'):'')])}
-  const SN=S.companies[c.company]?.settings?.sbNuevo,fmS=IMP.fleet(meta.flota||inc.flota||'');
+  const SN=S.companies[c.company]?.settings?.sbNuevo,fmL=String(meta.flota||inc.flota||'').split('/').map(f=>IMP.fleet(f)).filter(Boolean),fmS=fmL.find(f=>SN&&(SN.wide||[]).includes(f))||fmL[0]||'';
   if(SN&&meta.puesto==='SOB'&&c.puesto==='SOB'&&c.extra?.sbNuevo&&fmS&&SN.wide.includes(fmS))R.push(['err',(P.self?'Llevas':'Lleva')+' menos de '+SN.anos+' años de sobrecargo: en el '+fmS+' '+(P.self?'vuelas':'vuela')+' de TCP — convenio art. 3.4']);
   if(inc.type==='libre'){R.push(['ok','Recibe un día libre: programación ajusta el resto']);return R}
   if(!(P.sched||[]).length){R.push(['warn',P.self?'Añade tu programación para comprobar solapes, descansos y horas':'No hay programación para comprobar descansos']);return R}
@@ -625,14 +625,21 @@ function roleSel(p,cur){const me=crew(S.uid),m=coSet().puestos||{},R=p==='c'?Obj
 function actFields(p,a={},lg='Actividad',noFill){
   const up=noFill?[]:upcoming();
   return `<fieldset class="act" id="${p}F" data-type="${esc(a.type||'vuelo')}"><legend>${esc(lg)}</legend>
-${up.length?`<label class="f">Rellenar desde mi programación<select data-fill="${p}"><option value="">Elegir…</option>${up.map(s=>`<option value="${esc(s.id)}">${esc(actTxt(s))}</option>`).join('')}</select></label>`:''}
+${up.length?`<label class="f">Rellenar desde mi programación<select data-fill="${p}"><option value="">Elegir…</option>${up.map(s=>`<option value="${esc(s.id)}">${esc(actTxt(s))}</option>`).join('')}</select></label>`:''}${up.length&&(p==='o'||p==='p')?`<label class="f" id="${p}To" hidden>Hasta (si das varios días seguidos)<select data-fill2="${p}"></select></label>`:''}
 <label class="f">Tipo<select name="${p}type" data-tp="${p}">${Object.entries(ATYPE).filter(([k])=>(k!=='nodisp'&&k!=='franco'&&k!=='desc')||p==='s').map(([k,v])=>`<option value="${k}"${(a.type||'vuelo')===k?' selected':''}>${v}</option>`).join('')}</select></label>
 <div class="grid2"><label class="f">Fecha<input type="date" name="${p}d1" required value="${esc(a.d1||'')}"></label><label class="f tmf">Hora de firma<input type="time" name="${p}t1" value="${esc(a.t1||'')}"></label>
 <label class="f">Fecha fin (si es otro día)<input type="date" name="${p}d2" value="${esc(a.d2||'')}"></label><label class="f tmf">Hora de desfirma<input type="time" name="${p}t2" value="${esc(a.t2||'')}"></label></div>
 <div class="grid2 tmf"><label class="f">Ruta o descripción<input name="${p}route" maxlength="60" placeholder="MAD–LIS–MAD" value="${esc(a.route||'')}"></label><label class="f">Nº de vuelo<input name="${p}flight" maxlength="20" placeholder="Opcional" value="${esc(a.flight||'')}"></label></div>${roleSel(p,a.funcion)}</fieldset>`;
 }
 function readAct(f,p){const g=n=>(f.elements[p+n]?.value||'').trim();const a={type:g('type')||'vuelo',d1:g('d1'),d2:g('d2'),t1:g('t1'),t2:g('t2'),route:g('route'),flight:g('flight').toUpperCase()};if(DAY(a.type))a.t1=a.t2=a.route=a.flight='';if(a.d2===a.d1)a.d2='';const fn=f.elements[p+'fn']?.value;if(fn&&!DAY(a.type))a.funcion=fn;for(const k of Object.keys(a))if(!a[k])delete a[k];const x=S.fx&&S.fx[p];if(x&&x.k===a.d1+'|'+(a.t1||'')){if(x.duties)a.duties=x.duties;if(x.trans)a.trans=true}return a}
-function fill(p,id){const a=S.sched.find(s=>s.id===id),fs=document.getElementById(p+'F');if(!a||!fs)return;S.fx=S.fx||{};S.fx[p]={k:a.d1+'|'+(a.t1||''),duties:a.duties,trans:a.trans};for(const k of ['type','d1','t1','d2','t2','route','flight']){const el=fs.form.elements[p+k];if(el)el.value=a[k]||''}{const el=fs.form.elements[p+'fn'];if(el&&a.funcion)el.value=a.funcion}fs.dataset.type=a.type||'vuelo';if(p==='o'){$('#oFl').hidden=DAY(a.type);if(a.flota)fs.form.elements.flota.value=a.flota}if(p==='p')propChecks()}
+/* Dar varios días seguidos: desde una actividad hasta otra, todo lo que hay en medio (sin libres) en un solo bloque */
+function giveRange(fromId,toId){const a=S.sched.find(s=>s.id===fromId);if(!a)return null;const up=upcoming(),b=toId&&up.find(s=>s.id===toId);if(!b||b.id===a.id||!win(a)||!win(b))return a;
+  const s0=win(a).s,s1=win(b).s,L=up.filter(x=>{const w=win(x);return w.s>=s0&&w.s<=s1&&!DAY(x.type)});return L.length>1?blockOf(L):L[0]||a}
+function toOpts(fromId,cur){const a=S.sched.find(s=>s.id===fromId),w=a&&win(a);if(!w)return'';const L=upcoming().filter(x=>!DAY(x.type)&&win(x).s>w.s).slice(0,20);
+  return L.length?'<option value="">Solo esa actividad</option>'+L.map(s=>`<option value="${esc(s.id)}"${s.id===cur?' selected':''}>${esc(actTxt(s))}</option>`).join(''):''}
+function fill(p,id,to){const fs=document.getElementById(p+'F');if(!fs)return;const tl=document.getElementById(p+'To');
+  if(tl&&!to){const h=id?toOpts(id,''):'';tl.querySelector('select').innerHTML=h;tl.hidden=!h}
+  const a=giveRange(id,to);if(!a)return;S.fx=S.fx||{};S.fx[p]={k:a.d1+'|'+(a.t1||''),duties:a.duties,trans:a.trans};for(const k of ['type','d1','t1','d2','t2','route','flight']){const el=fs.form.elements[p+k];if(el)el.value=a[k]||''}{const el=fs.form.elements[p+'fn'];if(el&&a.funcion)el.value=a.funcion}fs.dataset.type=a.type||'vuelo';if(p==='o'){$('#oFl').hidden=DAY(a.type);if(a.flota)fs.form.elements.flota.value=a.flota}if(p==='o'&&a.flota){const sl=fs.form.elements.flota;if(sl&&![...sl.options].some(o=>o.value===a.flota))sl.add(new Option(a.flota,a.flota),0);if(sl)sl.value=a.flota}if(p==='p')propChecks()}
 
 function sheet(h){$('#pn').innerHTML=h;$('#sheet').hidden=false;document.body.style.overflow='hidden';$('#pn').scrollTop=0;$('#pn').focus({preventScroll:true})}
 function closeSheet(){$('#sheet').hidden=true;$('#pn').innerHTML='';document.body.style.overflow='';S.cur=null}
@@ -681,10 +688,11 @@ function reqSheet(id){
 
 const flSel=(n,def)=>{const me=crew(S.uid),fl=[...new Set([...famsOf(me),...FAMS(me)])];return `<select name="${n}"><option value="">—</option>${fl.map(x=>`<option value="${esc(x)}"${x===def?' selected':''}>${esc(x)}</option>`).join('')}</select>`};
 function schedForm(){const f=$('#fSched');if(f.dataset.r)return;f.dataset.r=1;const my=crew(S.uid).flotas||[];f.innerHTML=actFields('s',{type:'vuelo',d1:ymd(new Date())},'Añadir actividad',true)+`<label class="f">Flota (opcional)${flSel('sflota',my.length===1?my[0]:'')}</label><div class="acts" style="position:static"><button class="btn pri">Guardar en mi programación</button></div>`}
-function chkForm(){const f=$('#fChk');if(f.dataset.r)return;f.dataset.r=1;f.innerHTML=actFields('c',{type:'vuelo'},'Lo que cogerías',true)+`<div class="grid2"><label class="f">Flota${flSel('cflota','')}</label><label class="f">Lo que darías<select name="cgive" id="cgive"><option value="">Nada</option></select></label></div><div id="cOut" class="prop"></div>`}
+function chkForm(){const f=$('#fChk');if(f.dataset.r)return;f.dataset.r=1;f.innerHTML=actFields('c',{type:'vuelo'},'Lo que cogerías',true)+`<div class="grid2"><label class="f">Flota${flSel('cflota','')}</label><label class="f">Lo que darías<select name="cgive" id="cgive"><option value="">Nada</option></select></label></div><label class="f" id="cTo" hidden>Hasta (si das varios días seguidos)<select name="cgive2" id="cgive2"></select></label><div id="cOut" class="prop"></div>`}
 function chkCalc(){const f=$('#fChk');if(!f||!f.dataset.r)return;const sel=$('#cgive'),cur=sel.value,up=upcoming();
   if(document.activeElement!==sel){sel.innerHTML='<option value="">Nada</option>'+up.map(s=>`<option value="${esc(s.id)}">${esc(actTxt(s))}</option>`).join('');sel.value=up.some(s=>s.id===cur)?cur:''}
-  const inc=readAct(f,'c');$('#cOut').innerHTML=inc.d1?chkBlock(checks(inc,S.sched.find(s=>s.id===sel.value)||null,{flota:f.elements.cflota.value,puesto:f.elements.cfn?.value||crew(S.uid).puesto})):'<span class="muted">Pon al menos la fecha y las horas para ver el resultado.</span>'}
+  const s2=$('#cgive2'),c2=s2.value;if(document.activeElement!==s2){const h=sel.value?toOpts(sel.value,c2):'';s2.innerHTML=h;$('#cTo').hidden=!h;s2.value=h&&[...s2.options].some(o=>o.value===c2)?c2:''}
+  const inc=readAct(f,'c');$('#cOut').innerHTML=inc.d1?chkBlock(checks(inc,sel.value?giveRange(sel.value,s2.value):null,{flota:f.elements.cflota.value,puesto:f.elements.cfn?.value||crew(S.uid).puesto})):'<span class="muted">Pon al menos la fecha y las horas para ver el resultado.</span>'}
 function syncRoster(list){const lim=Date.now()-864e5,acts=list.filter(a=>{const w=win(a);return w&&w.e>=lim}).sort((a,b)=>win(a).s-win(b).s).slice(0,250);return write(()=>A.rosterSet(acts))}
 function renderSched(){
   cpCounts();
@@ -704,7 +712,7 @@ function blockOf(items){if(!items.length)return null;if(items.length===1){const 
   const W=items.flatMap(a=>expand(a).map(x=>x.w)).sort((x,y)=>x.s-y.s),s=L2(W[0].s),e=L2(W.at(-1).e);
   const a={type:items.some(x=>x.type==='vuelo')?'vuelo':items[0].type,d1:s.d,t1:s.t,t2:e.t,route:items.map(x=>x.route||ATYPE[x.type]).filter(Boolean).join(' + '),
     duties:W.map(w=>{const p=L2(w.s),q=L2(w.e),r={d1:p.d,t1:p.t,t2:q.t};if(q.d!==p.d)r.d2=q.d;return r})};
-  if(e.d!==s.d)a.d2=e.d;const fl=items.find(x=>x.flota)?.flota,fn=items.find(x=>x.funcion)?.funcion,fs=items.map(x=>x.flight).filter(Boolean).join(' ');
+  if(e.d!==s.d)a.d2=e.d;const fl=[...new Set(items.map(x=>x.flota).filter(Boolean))].join('/'),fn=items.find(x=>x.funcion)?.funcion,fs=items.map(x=>x.flight).filter(Boolean).join(' ');
   if(fl)a.flota=fl;if(fn)a.funcion=fn;if(fs)a.flight=fs;if(items.some(x=>x.trans))a.trans=true;return a}
 function finder(d1,d2){
   const me=crew(S.uid),day0=t=>{const x=new Date(t);x.setHours(0,0,0,0);return x.getTime()},day1=t=>{const x=new Date(t-6e4);x.setHours(0,0,0,0);return x.getTime()+864e5};
@@ -1482,6 +1490,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.name==='puesto'&&t.closest('#fProfile')){const f=t.form,keep=[...f.querySelectorAll('input[name=fl]:checked')].map(i=>i.value);$('#pfFl').innerHTML=pfFl(crew(S.uid).company,t.value,keep);S.pfDirty=true}
   if(t.dataset.tp){document.getElementById(t.dataset.tp+'F').dataset.type=t.value;if(t.dataset.tp==='o')$('#oFl').hidden=DAY(t.value)}
   if(t.dataset.fill)fill(t.dataset.fill,t.value);
+  if(t.dataset.fill2){const f0=t.form?.querySelector('[data-fill="'+t.dataset.fill2+'"]');if(f0)fill(t.dataset.fill2,f0.value,t.value)}
   if(t.name==='kind'){$('#oF legend').textContent=t.value==='busco'?'Lo que buscas':'Lo que das';$('#oW').hidden=t.value!=='cambio'}
   const k={fBase:'base',fFlota:'flota',fPuesto:'puesto',fMes:'mes'}[t.id];if(k){S.f[k]=t.value;renderBoard()}
   if(t.id==='fit'){S.fit=t.checked;renderBoard()}
