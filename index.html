@@ -181,7 +181,7 @@ body:not([data-auth=out]) #auth{display:none}
 <div class="two"><div class="ga"><h2 class="h2" style="margin-top:6px">Mi programación</h2><p class="sub">Sirve para avisarte de solapes, descansos cortos y exceso de horas antes de proponer o aceptar un cambio. Es privada salvo que decidas compartirla.</p><div class="imp" style="background:var(--soft)"><b>Buscar cambios</b><p class="sub" style="margin:0">Elige unos días y Crewora te dice con qué compañeros puedes cambiar legalmente. También puedes pulsar ⇄ en cualquier actividad de tu programación.</p><div class="btns"><button type="button" class="btn pri sm" data-a="findDates">Buscar por fechas</button></div></div>
 <div class="imp"><b>Herramientas</b><p class="sub" style="margin:0">Calculadora FTL: actividad máxima y descansos según EASA y tu convenio (también con ⏱ en cada vuelo). Conversor de moneda para tus escalas. Comprobar tu nómina con lo que has volado.</p><div class="btns"><button type="button" class="btn sm" data-a="ftl">Calculadora FTL</button><button type="button" class="btn sm" data-a="fx">Conversor de moneda</button><button type="button" class="btn sm" data-a="nom">Comprobar nómina</button></div></div>
 <div id="optc"></div>
-<div class="imp"><b>Importar mi programación</b><p class="sub" style="margin:0">Trae el mes entero del portal de tripulantes: copia la tabla de Consulta de servicios y pégala, o sube un PDF o una captura de pantalla.</p>
+<div class="imp"><b>Importar mi programación</b><p class="sub" style="margin:0" id="impHint">Trae el mes entero del portal de tripulantes: copia la tabla de Consulta de servicios y pégala, o sube un PDF o una captura de pantalla.</p>
 <div class="btns"><button type="button" class="btn pri sm" data-a="impPaste">Pegar texto</button><label class="btn sm">Subir PDF<input type="file" accept="application/pdf,.pdf" id="impPdf" hidden></label><label class="btn sm">Subir captura<input type="file" accept="image/*" id="impImg" hidden></label></div></div>
 <div id="share"></div><form id="fSched" class="frm"></form></div><div id="sched" class="sched gb"></div>
 <div class="gc"><h2 class="h2" style="margin-top:0">¿Es legal este cambio?</h2><p class="sub">Prueba una actividad contra tu programación sin publicar nada.</p><form id="fChk" class="frm"></form></div></div>
@@ -343,7 +343,9 @@ const IMP={
       prev=r.d1});
     return rows},
   build(text,o){
-    const R=IMP.rows(text),rows=IMP.fixDates(R.map(IMP.line).filter(Boolean)).filter(r=>r.d1&&r.d2),bad=R.length-rows.length,acts=[];
+    let rows,bad=0;const acts=[];
+    if(IBR.isNorm(text)){const ib=IBR.rows(text,o);rows=ib.rows;o={...o,utc:true,base:o.base||ib.base,codes:ib.codes,dutyOff:ib.dutyOff,noFlota:true,firmaReglas:o.firmaReglas?{...o.firmaReglas,grupos:[{flotas:['A330','A340','A350'],base:75,fuera:75}]}:o.firmaReglas}}
+    else{const R=IMP.rows(text);rows=IMP.fixDates(R.map(IMP.line).filter(Boolean)).filter(r=>r.d1&&r.d2);bad=R.length-rows.length}
     const C=(d,t)=>o.utc?IMP.utc2loc(d,t,o.tz):{d,t},MS=(d,t)=>Date.parse(d+'T'+t+':00Z');
     const D=o.codes||null,TK=r=>String(r.svc||'').replace(/^[^A-Z]+/,'').split(/[^A-Z0-9]+/).filter(Boolean),FRAC=r=>r.day&&D&&D.RJ&&/\d\s*\/\s*\d/.test(String(r.svc||'')),strong=r=>{if(!D)return false;if(FRAC(r))return true;const k=D[TK(r)[0]];return !!k&&(!r.day||/[LAXFD]/.test(k[0]))},K=r=>{if(!D)return null;if(FRAC(r))return[D.RJ[0],D.RJ[1],'RJ'];const t=TK(r)[0];if(t&&D[t])return[D[t][0],D[t][1],t];return D[r.code]?[...D[r.code],r.code]:null};
     if(D){const ds=rows.filter(r=>r.day&&!r.flight).sort((a,b)=>a.d1<b.d1?-1:1);const adj=(x,r)=>x&&Math.abs(Date.parse(x.d1)-Date.parse(r.d1))<=864e5;for(let i=0;i<ds.length;i++){const r=ds[i];if(strong(r))continue;const a=ds[i-1],b=ds[i+1],ka=adj(a,r)&&strong(a)?K(a):null,kb=adj(b,r)&&strong(b)?K(b):null,mine=K(r);const pickK=ka&&kb&&ka[2]===kb[2]?ka:(!mine?(ka||kb):null);if(pickK&&(!mine||pickK[2]!==mine[2])){r.code=pickK[2];r.svc=pickK[2]}}}
@@ -366,12 +368,12 @@ const IMP={
       const duties=[];let d=null;for(const l of r){if(d&&l.s-d.at(-1).e<=5*36e5)d.push(l);else{d=[l];duties.push(d)}}
       const fm=g=>{const FR=o.firmaReglas;if(FR){const f=IMP.fleet(g[0].flota),bz=(FR.bases||[]).includes(g[0].dep)||g[0].dep===base,gr=(FR.grupos||[]).find(x=>x.flotas.includes(f)),lg=g[0].e-g[0].s>(FR.largoH||3)*36e5;const v=gr||(lg?FR.largo:FR.corto);if(v)return bz?v.base:v.fuera}
         let f=IMP.fleet(g[0].flota);if(/^(B737|A3[12]0|E195)$/.test(f)&&g.some(l=>l.e-l.s>=7.5*36e5))f='';const m=o.firmaMap||{};return m[f]??(g[0].e-g[0].s>=6*36e5?(m.B787??o.firmaDef):o.firmaDef)};
-      const W=duties.map(g=>{const s=IMP.shift(g[0].a.d,g[0].a.t,-fm(g)),e=IMP.shift(g.at(-1).b.d,g.at(-1).b.t,o.desfirma);return{d1:s.d,t1:s.t,d2:e.d,t2:e.t}});
+      const W=duties.map(g=>{const ov=o.dutyOff?o.dutyOff(g):null,s=IMP.shift(g[0].a.d,g[0].a.t,-(ov&&ov.f!=null?ov.f:fm(g))),e=IMP.shift(g.at(-1).b.d,g.at(-1).b.t,ov&&ov.d!=null?ov.d:o.desfirma);return{d1:s.d,t1:s.t,d2:e.d,t2:e.t}});
       const opL=l=>{const k=K(l);return !(k&&(/^(VS|TT)$/.test(k[2])||/situaci|traslado/i.test(k[1])))},blk=g=>Math.round(g.filter(opL).reduce((s,l)=>s+(l.e-l.s),0)/6e4);
       const sitm=g=>Math.round(g.filter(l=>!opL(l)).reduce((s,l)=>s+(l.e-l.s),0)/6e4);
       const act={type:'vuelo',d1:W[0].d1,t1:W[0].t1,t2:W.at(-1).t2,bloque:blk(r),route:[r[0].dep||'?',...r.map(l=>l.arr||'?')].join('–'),flight:r.map(l=>l.flight).join(' ')};
       if(W.at(-1).d2!==W[0].d1)act.d2=W.at(-1).d2;
-      let fl=IMP.fleet(r[0].flota);if(/^(B737|A3[12]0|E195)$/.test(fl)&&r.some(l=>l.e-l.s>=7.5*36e5))fl=Object.keys(o.firmaMap||{}).find(k=>!/^(B737|A3[12]0|E195)$/.test(k))||'';if(fl)act.flota=fl;
+      let fl=IMP.fleet(r[0].flota);if(/^(B737|A3[12]0|E195)$/.test(fl)&&r.some(l=>l.e-l.s>=7.5*36e5))fl=Object.keys(o.firmaMap||{}).find(k=>!/^(B737|A3[12]0|E195)$/.test(k))||'';if(fl&&!o.noFlota)act.flota=fl;
       const fn=(o.funciones||{})[r[0].func];if(fn)act.funcion=fn;
       if(r.some(l=>l.e-l.s>(o.transH||6.5)*36e5))act.trans=true;
       act.n=r.filter(opL).length||r.length;if(sitm(r))act.sit=sitm(r);
@@ -392,6 +394,115 @@ const IMP={
     return{acts,rows:rows.length,bad,base};
   }
 };
+
+/* Iberia: programación mensual en PDF («Hora local de firma y despedida» + «Etapas (Hora UTC)») */
+const IBR={
+  MES:['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],
+  is:t=>/firma\s+y\s+despedida|Etapas\s*\(\s*Hora\s+UTC/i.test(t),
+  /* tokens con su posición (x centro, y desde arriba, alto) a partir de trozos de texto con posición */
+  toks(items){const T=[];for(const it of items){let s=String(it.s||'').replace(/(\d{4})-+(\d{4})/g,'$1 ---- $2').replace(/([0-9A-Za-z])(-{2,}|>{2,})/g,'$1 $2').replace(/(-{2,}|>{2,})([0-9A-Za-z])/g,'$1 $2');const L=s.length;if(!L)continue;
+    for(const m of s.matchAll(/\S+/g)){const a=m.index,b=a+m[0].length;T.push({s:m[0],x:it.x+it.w*((a+b)/2)/L,y:it.y,h:it.h||10,p:it.p||0})}}return T},
+  lines(T){const S=[...T].sort((a,b)=>a.p-b.p||a.y-b.y),L=[];for(const t of S){const l=L.at(-1);if(l&&l.p===t.p&&Math.abs(l.y-t.y)<Math.max(2,.45*Math.min(l.h,t.h))){l.t.push(t);l.y=(l.y*(l.t.length-1)+t.y)/l.t.length}else L.push({p:t.p,y:t.y,h:t.h,t:[t]})}
+    for(const l of L)l.t.sort((a,b)=>a.x-b.x);return L},
+  iso:(y,m,d)=>y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'),
+  WDN:['lun','mar','mie','jue','vie','sab','dom'],
+  wd(s){s=String(s).toLowerCase().replace(/[^a-záéíóú]/g,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');return s.length===3&&IBR.WDN.some(n=>[...n].filter((c,i)=>c===s[i]).length>=2)},
+  /* limpia una casilla leída (PDF o captura) */
+  cell(s){s=String(s).replace(/^[“”"'‘’`|\[\](){}.,:;]+|[“”"'‘’`|\[\](){}.,:;=®°]+$/g,'');if(/^[®°•✱+#]$/.test(s))return'*';if(/^\/\w$/.test(s))return'/D';if(/^-{2,}$/.test(s))return'----';if(/^>{2,}$/.test(s)||/^[o>]>{2,}$/i.test(s))return'>>>>';
+    if(s==='*')return s;if(/^[0-9OQDIlSBZG]{4}$/.test(s)&&(s.match(/\d/g)||[]).length>=2)s=s.replace(/[OQD]/g,'0').replace(/[Il]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2').replace(/G/g,'6');const u=s.toUpperCase();if(/^\d{3,4}$/.test(u)||/^[A-Z][A-Z0-9]{0,3}\*?$/.test(u))return u;return''},
+  /* Convierte la página en un texto ordenado (una línea por día y una por cada día de etapas) */
+  text(items){let T=IBR.toks(items);const hs=T.map(t=>t.h).sort((a,b)=>a-b),mh=hs[hs.length>>1]||10;T=T.filter(t=>t.h>=.45*mh);
+    const L=IBR.lines(T),txt=L.map(l=>l.t.map(t=>t.s).join(' ')),all=txt.join('\n');
+    const mm=all.match(/\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+(20\d{2})\b/i);if(!mm)return null;
+    let Y=+mm[2],M=IBR.MES.indexOf(mm[1].toLowerCase())+1;
+    const hd=all.match(/\b(TP|SC|SO|JS|TC)\s+([AB]\d{3})\s+([A-Z]{3})\b/),out=['IBERIA · Programación de '+mm[1][0].toUpperCase()+mm[1].slice(1).toLowerCase()+' '+Y+(hd?' · '+hd[1]+' '+hd[2]+' '+hd[3]:'')];
+    const isEnd=s=>/Tripulaci|Etapas|Concesi|Actividades de tierra|Mensajes/i.test(s),nx=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+    const heads=[];L.forEach((l,i)=>{const w=l.t.filter(t=>IBR.wd(t.s));if(w.length>=5&&w.length>=l.t.length*.7)heads.push({i,cols:w})});
+    const cells={},order=[];let prev=null;
+    heads.forEach((h,k)=>{const C=h.cols,gap=C.length>1?(C.at(-1).x-C[0].x)/(C.length-1):50;
+      /* fila de números de día, si se ha leído bien */
+      const n0=L[h.i+1],n=n0&&n0.y-L[h.i].y<2.2*L[h.i].h?n0:null,nums=n?n.t.map(t=>t.s.replace(/[oO]/g,'0').replace(/[lI|]/g,'1')).filter(x=>/^\d{1,2}$/.test(x)).map(Number):[];
+      const okN=nums.length===C.length&&nums.every((d,j)=>j===0||d===nums[j-1]+1||(d===1&&nums[j-1]>=28));
+      const skip=n&&n.t.filter(t=>/^[\doOlI|)(]+$/.test(t.s)).length>=n.t.length*.6?1:0;
+      let d0=prev?nx(prev,1):IBR.iso(Y,M,okN?nums[0]:1);
+      const cols=C.map((t,j)=>{const iso=j?nx(d0,j):d0;order.push(iso);return{x:t.x,iso,tk:[]}});prev=cols.at(-1).iso;
+      const stop=heads[k+1]?heads[k+1].i:L.length;
+      for(let i=h.i+1+skip;i<stop;i++){if(isEnd(txt[i]))break;if(L[i].y-L[h.i].y<2.4*L[h.i].h)continue;for(const t of L[i].t){const v=IBR.cell(t.s);if(!v)continue;let b=null,bd=1e9;for(const c of cols){const d=Math.abs(c.x-t.x);if(d<bd){bd=d;b=c}}if(b&&bd<=gap*.6)b.tk.push(v)}}
+      for(const c of cols)if(c.tk.length)cells[c.iso]=c.tk});
+    for(const d of order)if(cells[d])out.push('DIA '+d+' '+cells[d].join(' '));
+    /* Etapas: «12 Sab 153 MAD 1530 BOG 0155 …» (día UTC) */
+    const ei=txt.findIndex(s=>/Etapas/i.test(s));
+    if(ei>=0){out.push('ETAPAS (UTC)');let ey=Y,em=M,el=0,cur=null;const legRe=/(?:\bDH\s+)?(?:[A-Z]{2})?\d{1,4}\s+[A-Z]{3}\s+\d{3,4}\s+[A-Z]{3}\s+\d{3,4}/;
+      for(let i=ei+1;i<txt.length;i++){const s=txt[i];if(/Actividades de tierra|Mensajes|Pairings de/i.test(s))break;
+        const m=s.match(/^\s*([0-9&SBOIl]{1,2})\s+([A-Za-zéá]{3})\b\s*(.*)$/);
+        if(m&&IBR.wd(m[2])){const d=+m[1].replace(/&|B/g,'8').replace(/S/g,'5').replace(/O/g,'0').replace(/[Il]/g,'1');if(d<el){em++;if(em>12){em=1;ey++}}el=d;cur={iso:IBR.iso(ey,em,d),s:m[3]};out.push(cur)}else if(cur&&legRe.test(s))cur.s+=' '+s}
+      for(let i=0;i<out.length;i++)if(typeof out[i]==='object')out[i]='ETAPA '+out[i].iso+' '+out[i].s.replace(/\s+/g,' ').trim()}
+    return out.join('\n')},
+  /* De ese texto a filas como las del importador */
+  parse(text){const R={legs:[],days:[],duty:[],base:'',month:''},L=String(text||'').split('\n');
+    const h=(L[0]||'').match(/·\s*(TP|SC|SO|JS|TC|AZ|IN)\s+([AB]\d{3})\s+([A-Z]{3})/);if(h){R.puesto=h[1];R.flota=h[2];R.base=h[3]}
+    const hm=t=>{const m=String(t).match(/^([01]\d|2[0-3])([0-5]\d)$/);return m?m[1]+':'+m[2]:''};
+    const nx=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+    for(const l of L){let m=l.match(/^DIA\s+(\d{4}-\d{2}-\d{2})\s+(.*)$/);
+      if(m){const d=m[1],tk=m[2].trim().split(/\s+/),j=tk.join(' '),c=j.match(/(?:^|\s)(?:(\d{3,4})\s+)?(\d{4})\s+([A-Z]{1,3})\*?(?:\s+(\d{4}))?(?=\s|$)/);
+        if(c&&hm(c[2])&&(!c[4]||hm(c[4]))){R.duty.push({d,pr:c[1]||'',f:hm(c[2]),st:c[3],e:c[4]?hm(c[4]):''});continue}
+        const cont=tk.some(t=>/^[-—>]{2,}$/.test(t)),cd=tk.filter(t=>!/^[-—>]{2,}$/.test(t)).map(t=>{let k=t==='*'?'*':t.replace(/^\//,'').replace(/\*+$/,'').toUpperCase();return k}).filter(k=>/^(\*|[A-Z][A-Z0-9]{0,3})$/.test(k));
+        if(cd.length)R.days.push({d,tk:cd,cont});continue}
+      m=l.match(/^ETAPA\s+(\d{4}-\d{2}-\d{2})\s+(.*)$/);
+      if(m){for(const g of m[2].matchAll(/(DH\s+)?(II)?([A-Z]{2})?(\d{1,4})\s+([A-Z]{3})\s+(\d{3,4})\s+([A-Z]{3})\s+(\d{3,4})(?:\s+II\b)?/g)){
+          const t1=hm(g[6].padStart(4,'0')),t2=hm(g[8].padStart(4,'0'));if(!t1||!t2)continue;
+          R.legs.push({d1:m[1],t1,d2:t2<t1?nx(m[1],1):m[1],t2,dep:g[5],arr:g[7],flight:(g[3]&&g[3]!=='II'?g[3]:'IB')+g[4].padStart(4,'0'),dh:!!g[1]})}}}
+    return R},
+  isNorm:t=>/^IBERIA · Programaci/.test(String(t||'').trim()),
+  /* Filas para IMP.build: etapas en UTC, códigos de día y actividades de tierra con hora (imaginaria, cursos…) */
+  rows(text,o){const P=IBR.parse(text),base=o.base||P.base||'MAD',tzB=IANA[base]||'Europe/Madrid',D=o.codes||{},rows=[],arr=new Set(P.legs.map(l=>l.arr));
+    const iso=ms=>new Date(ms).toISOString(),nx=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+    const R0={raw:'',func:'',flota:'',dep:'',arr:'',flight:''};
+    for(const l of P.legs)rows.push({...R0,code:'CO',svc:l.dh?'VS':'',label:'',day:false,d1:l.d1,t1:l.t1,d2:l.d2,t2:l.t2,dep:l.dep,arr:l.arr,flight:l.flight,flota:P.flota||''});
+    /* código del día: primero uno conocido; si no, uno parecido (confusiones típicas al leer una captura); si no, el primero con pinta de código */
+    const CF=['IT','O0','0D','1I','5S','8B','QO','LI','0Q'],near=(a,b)=>a.length===b.length&&[...a].filter((c,i)=>c!==b[i]).length===1&&[...a].every((c,i)=>c===b[i]||CF.some(p=>p.includes(c)&&p.includes(b[i])));
+    const one=t=>t==='*'||D[t]?t:/^([A-Z])\1+$/.test(t)&&D[t[0]]?t[0]:/^[O0]./.test(t)&&D[t.slice(1)]?t.slice(1):Object.keys(D).find(k=>near(t,k))||null;
+    const pick=x=>{for(const t of x.tk){const k=one(t);if(k)return k}return x.cont?null:(x.tk.find(t=>/^[A-Z]{2,3}$/.test(t)&&!/\d/.test(t))||null)};
+    /* días con vuelo o noche fuera: ahí no puede haber un código de día */
+    const busy=new Set(),loc=(d,t)=>IMP.utc2loc(d,t,tzB).d,LG=[...P.legs].sort((a,b)=>(a.d1+a.t1)<(b.d1+b.t1)?-1:1);
+    LG.forEach((l,i)=>{let d=loc(l.d1,l.t1);const e=loc(l.d2,l.t2);for(;d<=e;d=nx(d,1))busy.add(d);const n=LG[i+1];if(n&&l.arr!==base&&n.dep===l.arr){let x=e;const y=loc(n.d1,n.t1);for(;x<=y;x=nx(x,1))busy.add(x)}});
+    for(const x of P.days){if(busy.has(x.d))continue;const c=pick(x);if(!c)continue;rows.push(c==='*'?{...R0,code:'LIB',svc:'LIB',label:'',day:true,d1:x.d,d2:x.d}:{...R0,code:c,svc:c,label:c,day:true,d1:x.d,d2:x.d})}
+    const AP=[...new Set(P.legs.flatMap(l=>[l.dep,l.arr]))],fix=st=>st.length!==3||AP.includes(st)?st:(AP.find(a=>[...a].filter((ch,i)=>ch!==st[i]).length<=1)||st);
+    for(const c of P.duty)c.st=fix(c.st);
+    P.duty=P.duty.filter(c=>{if(!c.e)return true;const code=c.st.length<3||(!arr.has(c.st)&&(D[c.st]||!IANA[c.st]));if(!code)return true;
+      const s=IBR.loc2utc(c.d,c.f,tzB);let e=IBR.loc2utc(c.d,c.e,tzB);if(e<=s)e=IBR.loc2utc(nx(c.d,1),c.e,tzB);const a=iso(s),b=iso(e);
+      rows.push({...R0,code:c.st,svc:c.st,label:c.st,day:false,d1:a.slice(0,10),t1:a.slice(11,16),d2:b.slice(0,10),t2:b.slice(11,16)});return false});
+    rows.sort((a,b)=>(a.d1+(a.t1||''))<(b.d1+(b.t1||''))?-1:1);
+    return{rows,base,codes:{...D,LIB:['L','Día libre']},dutyOff:IBR.dutyOff(P,base)}},
+  /* borra en la imagen (ya en blanco y negro) las rayas largas de la tabla para que no ensucien la lectura */
+  unline(d,W,H){const p=d.data,K=new Uint8Array(W*H),dk=i=>p[i*4]<128,Lh=Math.max(60,W*.06|0),Lv=Math.max(30,H*.03|0);
+    for(let y=0;y<H;y++){let x=0;while(x<W){if(dk(y*W+x)){const s=x;while(x<W&&dk(y*W+x))x++;if(x-s>=Lh)for(let k=s;k<x;k++)K[y*W+k]=1}else x++}}
+    for(let x=0;x<W;x++){let y=0;while(y<H){if(dk(y*W+x)){const s=y;while(y<H&&dk(y*W+x))y++;if(y-s>=Lv)for(let k=s;k<y;k++)K[k*W+x]=1}else y++}}
+    for(let i=0;i<K.length;i++)if(K[i]){p[i*4]=p[i*4+1]=p[i*4+2]=255}},
+  /* palabras de Tesseract → trozos con posición */
+  words(data){let W=data&&data.words;if(!W||!W.length)W=(data&&data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[])));
+    if((!W||!W.length)&&data&&data.tsv)W=data.tsv.split('\n').map(l=>l.split('\t')).filter(c=>c[0]==='5'&&c[11]&&c[11].trim()).map(c=>({text:c[11],bbox:{x0:+c[6],y0:+c[7],x1:+c[6]+ +c[8],y1:+c[7]+ +c[9]}}));
+    return (W||[]).filter(w=>w&&w.text&&w.bbox).map(w=>({s:w.text,x:w.bbox.x0,w:w.bbox.x1-w.bbox.x0,y:w.bbox.y0,h:w.bbox.y1-w.bbox.y0,p:0}))},
+  /* hora local de un aeropuerto → milisegundos UTC */
+  loc2utc(d,t,tz){const want=Date.parse(d+'T'+t+':00Z');let g=want;for(let i=0;i<3;i++){const x=new Date(g).toISOString(),l=IMP.utc2loc(x.slice(0,10),x.slice(11,16),tz);g+=want-Date.parse(l.d+'T'+l.t+':00Z')}return g},
+  /* Para cada servicio (grupo de etapas) busca su casilla en la cuadrícula: minutos de firma antes de la 1ª salida y de despedida tras la última llegada */
+  dutyOff(P,base){const tz=a=>IANA[a]||IANA[base]||'Europe/Madrid',U=(d,t)=>Date.parse(d+'T'+t+':00Z'),nx=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+    return g=>{const a=g[0],z=g.at(-1),s=U(a.d1,a.t1),e=U(z.d2,z.t2),ld=IMP.utc2loc(a.d1,a.t1,tz(a.dep)).d;
+      for(const c of P.duty){if(c.st!==z.arr)continue;if(c.d!==ld&&c.d!==nx(ld,-1))continue;
+        const f=(s-IBR.loc2utc(c.d,c.f,tz(a.dep)))/6e4;if(!(f>=15&&f<=180))continue;
+        let dm=null;for(let k=0;k<3&&dm==null&&c.e;k++){const v=(IBR.loc2utc(nx(c.d,k),c.e,tz(z.arr))-e)/6e4;if(v>=0&&v<=180)dm=v}
+        return{f,d:dm}}
+      return null}}
+};
+/* Códigos de programación de TCP de Iberia (Compendio de Normas TCP, 1.2.1). L libre · A no disponible · D descanso · S tierra/curso · V situación · I imaginaria o retén */
+const IBTCP=(()=>{const m={},add=(c,l)=>{for(const x of l.split('|')){const [k,v]=x.split('=');m[k]=[c,v]}};
+  add('L','FF=Día franco de servicio|FB=Franco de servicio fuera de base|DG=Día libre pedido (volar en grupo)|DL=Día libre pedido (concesión de días)|RC=Recuperación|X=Día libre fijo|XA=Día libre adicional|XD=Día libre inc./reg. destacamento|XL=Día libre por lactancia|XM=Día libre a incidencias con coef. reducido|XP=Día libre adicional (coef. reducido)|XR=Día libre inc./reg. residencia|XT=Día libre inc./reg. destino');
+  add('D','D=Día descanso|DA=Día descanso adicional');
+  add('I','IM=Imaginaria|RT=Retén|AR=Tiempo en reserva');
+  add('V','VS=Vuelo situación|VU=Vuelos|VX=Vuelo situación|VY=Vuelo situación');
+  add('A','AC=Accidente laboral|AF=Cuidado de familiar enfermo|AH=Día no programable (mando)|BB=Boda familiar fuera de base|BF=Boda familiar|BO=Matrimonio|CP=Gestión oficial|CS=Sin definir|CT=Cese temporal de vuelo|DE=Destacamento|DP=Día no programable (baja)|EB=Enfermedad con baja|EF=Enfermedad familiar|EI=Enfermedad (baja servicio médico)|EL=Enfermedad familiar fuera de base|EM=Excedencia maternidad|ES=Enfermedad sin baja|EX=Permiso por examen|FM=Fallecimiento familiar|FY=Fallecimiento familiar 2º grado|FZ=Fallecimiento familiar 2º grado fuera de base|GC=Gestante sin control SM|GF=Garantía funcional|GS=Rebaje sindical|I2=Excedencia especial Iberia Express|IN=Incidencia|IV=Invalidez|LE=Larga enfermedad|LP=Lactancia con riesgo|MD=Descanso maternal|ME=Gestante con control SM|NH=Nacimiento de hijo|OB=Excedencia forzosa|PE=Acogido a ERE|PG=Permiso graciable|PH=Paternidad|PI=Prórroga de ILT|PJ=Permiso excepcional|PL=Pérdida temporal de licencia|PO=Permiso por convenio|PU=Permiso (último párrafo)|PV=Permiso de más de 20 años|PX=Permiso por examen|R=Residencia|RG=Regulación de empleo|SA=Suspensión de actividad|SL=Suspensión de contrato|SPR=Excedencia especial Spring|SS=Suspensión de empleo y sueldo|SX=Suspensión de contrato (mutuo acuerdo)|VA=Vacaciones|VG=Excedencia por violencia de género|VO=Excedencia voluntaria');
+  add('S','AD=Adaptación diferencias (salvamento)|AD3=Adaptación diferencias A330|AD5=Adaptación diferencias A350|ADE=Adaptación diferencias (comercial)|ADN=Adaptación diferencias A320 NEO|ALO=Actividad laboral en oficina|AM=Nuevos medios audiovisuales|AP=Argumentario a obs. y nec. pax|BIB=Curso bienvenida Iberia|BSA=Entrenamiento inicial TCP|BSE=Básico (comercial)|CA=Paso CIMA|CAL=Curso de recalificación TCP IOSA|CAR=Fam. vuelos carga cabina pax|CB=Consulta médica|CCC=Conversión reducido CMR CC|CCL=Conversión reducido LR CC|CF=Curso genérico de formación|CL=Alumno competencia lingüística|CPC=Curso online CPC|CPI=Curso online CPI|CV=Reunión comité ventas a bordo|CX=Customer experience|CXM=Curso de customer experience|CXP=Producto servicios vuelo|DF=Desfibriladores|E14=Curso inicial TCP|ED=Entrega de diploma|FC=Formación de formadores CRM|FCX=Formación de formadores customer experience|FE=Formación para externos|FI=Inspección flota|FMP=Formación de formadores MP|FQ=Formación de formadores de seguridad|FS=Servicio flota|FSA=Formación de formadores salvamento|FU=Formación de formadores riesgos laborales|GA=Gastronomía|GN=General de salvamento|GNE=General (comercial)|IL=Examinador competencia lingüística|IMP=Instructor de MP|IRS=Inicio secuencia recurrente salvamento|ITC=Información de compañía a TCP|JF=Jornada de formación|JFE=Jornada de formación especial|JS=Jornada de simulador|JT=Jornada de trabajo|LCX=Level experiencia clientes|MIA=Mercancías peligrosas cat. 6|MOL=Curso CCOM/SMS/FTL|MPA=Periódico mercancías peligrosas|MR=CRM inicial|MTX=CRM combinado 1er módulo|MTY=CRM combinado 2º módulo|MTZ=CRM combinado 3er módulo|MV=Máquina ventas a bordo|MZ=Refresco CRM|NS=Entrenamiento sobrecargo|OCA=F.G. Avanza|PB=Comunicación y desarrollo sobrecargos|PF=Curso plan formación TCP|PFS=Plan formación de sobrecargos|PRP=Prevención riesgos laborales (práctica)|PRS=Prevención riesgos laborales|PRT=Prevención riesgos laborales (teórica)|PTA=Prevención laboral teórico|RA=Reunión dirección|RD=Reunión seguridad|RF=Reunión en flota|RI=Reunión instrucción|RK=Reunión seguridad en vuelo|RKO=Curso refresco TCP|RL=Reunión material|RM=Reunión mandos|RMP=Refresco instructor MMPP|RN=Reunión planificación|RO=Reunión DGAC|RP=Reunión CANOPS|RR=Reunión CGR|RS1=Curso periódico módulo 1|RS2=Curso periódico módulo 2|RS3=Periódico TCP módulo 3|RSA=Entrenamiento periódico TCP|RW=Reunión grupo sobrecargos|RX=Otra reunión|SAL=Seguridad alimentaria|SC=Habilitación sobrecargo (comercial)|SD=Comisión de servicio sin devengo|SGD=Curso de seguridad TCP|SJ=Curso de seguridad 2|SR=Colaborador instrucción simuladores|SV=Seguridad en vuelo|SVR=Seguridad en vuelo refuerzo|SVT=Seguridad en vuelo TCP|TE=Transición escuela|TEC=Todo empieza conmigo|TSA=Entrenamiento conversión operador|VN=Visita al avión');
+  return m})();
 
 /* Comprobaciones orientativas para una persona P: inc = lo que recibiría, out = lo que cede */
 function expand(a){if(!a)return[];if(a.duties&&a.duties.length)return a.duties.map(d=>{const s=ms(d.d1,d.t1);let e=ms(d.d2||d.d1,d.t2);if(e<=s)e+=864e5;return{a,w:{s,e}}});const w=win(a);return w?[{a,w}]:[]}
@@ -677,13 +788,15 @@ function reqText(o){
   const who=c=>`${c.name||'—'} (nº de empleado ${c.emp||'—'}), ${PUESTO[c.puesto]||c.puesto||'—'}, base ${c.base||'—'}`;
   return ['Solicitud de cambio de programación','','Tripulante 1: '+who(A),'Cede: '+(o.kind==='busco'?'ninguna actividad (asume la del tripulante 2)':actTxt(o.act)+(roleOf(o)?' (función '+PL(roleOf(o))+')':'')),'','Tripulante 2: '+who(B),'Cede: '+(o.kind==='ofrezco'?'ninguna actividad (asume la del tripulante 1)':actTxt(p.act)+((p.act?.funcion||B.puesto)?' (función '+PL(p.act?.funcion||B.puesto)+')':'')),'','Ambos tripulantes estamos de acuerdo con el cambio y solicitamos su aprobación.','Fecha: '+pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()].join('\n');
 }
+/* Dónde se pide el cambio, si la compañía tiene un sitio propio (los ajustes de la compañía mandan sobre esto) */
+const REQCH={IB:{tcp:{url:'https://dpx.iberia.es/',name:'dpx.iberia.es',txt:'En Iberia los cambios de pairing entre tripulantes (1x1) se piden en dpx.iberia.es. Copia el texto si te sirve, ábrelo y luego marca aquí cómo va.'}}};
 function reqSheet(id){
-  const o=S.offers.find(x=>x.id===id);if(!o)return;const me=o.owner===S.uid||o.taker===S.uid,i=esc(o.id);
+  const o=S.offers.find(x=>x.id===id);if(!o)return;const me=o.owner===S.uid||o.taker===S.uid,i=esc(o.id),c=crew(S.uid),g=GRP(c.puesto),ch=(coSet().solicitud||{})[g]||(REQCH[c.company]||{})[g]||null;
   const mk=(s,t)=>`<button class="btn" data-a="mark" data-id="${i}" data-s="${s}">${t}</button>`;
-  sheet(`<h2>Solicitud a programación</h2><p class="sub">Copia el texto y envíalo por el canal habitual de tu compañía. Luego marca aquí cómo va.</p>
+  sheet(`<h2>Solicitud a programación</h2><p class="sub">${ch?esc(ch.txt):'Copia el texto y envíalo por el canal habitual de tu compañía. Luego marca aquí cómo va.'}</p>
 <textarea id="reqT" readonly style="min-height:250px;font-size:15px">${esc(reqText(o))}</textarea>
 <div class="row" style="margin:10px 0">Estado: ${pill(o.status,ST)}</div>
-<div class="acts" style="position:static;justify-content:flex-start"><button class="btn pri" data-a="copy">Copiar texto</button>${me&&o.status==='acordada'?mk('solicitada','Ya la he enviado'):''}${me&&o.status==='solicitada'?mk('aprobada','Aprobada')+mk('denegada','Denegada'):''}<button class="btn" data-a="close">Cerrar</button></div>`);
+<div class="acts" style="position:static;justify-content:flex-start"><button class="btn pri" data-a="copy">Copiar texto</button>${ch&&/^https:\/\//.test(ch.url)?`<a class="btn" style="color:inherit;text-decoration:none" href="${esc(ch.url)}" target="_blank" rel="noopener">Abrir ${esc(ch.name||'la web')}</a>`:''}${me&&o.status==='acordada'?mk('solicitada','Ya la he enviado'):''}${me&&o.status==='solicitada'?mk('aprobada','Aprobada')+mk('denegada','Denegada'):''}<button class="btn" data-a="close">Cerrar</button></div>`);
 }
 
 const flSel=(n,def)=>{const me=crew(S.uid),fl=[...new Set([...famsOf(me),...FAMS(me)])];return `<select name="${n}"><option value="">—</option>${fl.map(x=>`<option value="${esc(x)}"${x===def?' selected':''}>${esc(x)}</option>`).join('')}</select>`};
@@ -694,7 +807,7 @@ function chkCalc(){const f=$('#fChk');if(!f||!f.dataset.r)return;const sel=$('#c
   const s2=$('#cgive2'),c2=s2.value;if(document.activeElement!==s2){const h=sel.value?toOpts(sel.value,c2):'';s2.innerHTML=h;$('#cTo').hidden=!h;s2.value=h&&[...s2.options].some(o=>o.value===c2)?c2:''}
   const inc=readAct(f,'c');$('#cOut').innerHTML=inc.d1?chkBlock(checks(inc,sel.value?giveRange(sel.value,s2.value):null,{flota:f.elements.cflota.value,puesto:f.elements.cfn?.value||crew(S.uid).puesto})):'<span class="muted">Pon al menos la fecha y las horas para ver el resultado.</span>'}
 function syncRoster(list){const lim=Date.now()-864e5,acts=list.filter(a=>{const w=win(a);return w&&w.e>=lim}).sort((a,b)=>win(a).s-win(b).s).slice(0,250);return write(()=>A.rosterSet(acts))}
-function renderSched(){
+function renderSched(){{const h=$('#impHint');if(h)h.textContent=crew(S.uid).company==='IB'?'Sube el PDF de tu programación mensual (el que pone «Hora local de firma y despedida»), o una captura de la cuadrícula con las etapas.':'Trae el mes entero del portal de tripulantes: copia la tabla de Consulta de servicios y pégala, o sube un PDF o una captura de pantalla.'}
   cpCounts();
   const el=$('#sched'),sh=S.rosters[S.uid];
   $('#share').innerHTML=S.uid?`<label class="opt" style="--c:var(--blue)"><input type="checkbox" id="shr"${sh?' checked':''}${S.ro?' disabled':''}><span><b>Compartir mi programación con los compañeros</b><small>${sh?'Compartes '+(sh.acts||[]).length+' actividades. ':''}Verán tus próximas actividades en el tablón, podrán proponerte cambios y el tablón comprobará también tus descansos.</small></span></label>`:'';
@@ -1100,13 +1213,14 @@ async function renderOpts(){const el=$('#opts');if(!el)return;if(!S.uid){el.inne
   el.innerHTML=`<h3 class="mh">Herramientas opcionales</h3><p class="sub" style="margin:0 0 10px">Ninguna está activada hasta que tú lo decidas. Puedes quitarlas cuando quieras.</p><div style="display:grid;gap:8px">
 <label class="opt"><input type="checkbox" data-o="cal"${o.cal?' checked':''}><span><b>Calendario del móvil</b><small>Pasa tu programación al calendario del iPhone. Aparece en Mi programación.</small></span></label>
 <label class="opt"><input type="checkbox" data-o="res"${o.res?' checked':''}><span><b>Resumen del mes</b><small>Horas voladas frente a los límites, días libres, noches fuera y vacaciones. Aparece en Mi programación.</small></span></label>
+<label class="opt"><input type="checkbox" data-o="rad"${o.rad?' checked':''}><span><b>Radiación estimada</b><small>Dosis aproximada de radiación cósmica de tus vuelos, por mes y por año. Aparece en Mi programación.</small></span></label>
 ${cpOptHtml()}
 <label class="opt"><input type="checkbox" data-o="push"${on?' checked':''}${S.ro?' disabled':''}><span><b>Avisos en este móvil</b><small>Cuando te propongan un cambio, te respondan o publiquen un vuelo en tus días libres.</small></span></label>
 ${on?`<div style="display:grid;gap:6px;margin-left:12px"><label class="tg"><input type="checkbox" data-op="propuestas"${pr.propuestas!==false?' checked':''}><span>Propuestas y respuestas a mis cambios</span></label><label class="tg"><input type="checkbox" data-op="libres"${pr.libres!==false?' checked':''}><span>Vuelos publicados en mis días libres</span></label><label class="tg"><input type="checkbox" data-op="coche"${pr.coche!==false?' checked':''}><span>Mensajes del coche compartido</span></label></div>`:''}
 <p class="sub" id="optMsg" style="margin:0;font-size:14px" aria-live="polite"></p></div>`}
 async function optToggle(t){const m=$('#optMsg'),say=x=>{if(m)m.textContent=x};
   if(t.dataset.o==='cp')return cpToggle(t);if(t.closest('#fCp')){if(t.name==='modo')$('#cpPl').hidden=t.value!=='coche';return}
-  if(t.dataset.o==='cal'||t.dataset.o==='res'){optSet({[t.dataset.o]:t.checked});say(t.checked?'Activado. Lo tienes en Mi programación.':'Desactivado.');return}
+  if(t.dataset.o==='cal'||t.dataset.o==='res'||t.dataset.o==='rad'){optSet({[t.dataset.o]:t.checked});say(t.checked?'Activado. Lo tienes en Mi programación.':'Desactivado.');return}
   if(t.dataset.op){const sub=await pushSub();if(!sub)return;const r=(await q(sb.from('push_subs').select('prefs').eq('endpoint',sub.endpoint)))[0];const p={...(r?.prefs||{}),[t.dataset.op]:t.checked};
     try{await q(sb.from('push_subs').update({prefs:p}).eq('endpoint',sub.endpoint));say('Guardado.')}catch(e){say('No se pudo guardar: '+errEs(e))}return}
   if(t.dataset.o!=='push')return;t.disabled=true;
@@ -1152,6 +1266,56 @@ async function calSub(renew){const m=$('#calMsg');try{const ok=await fetch(FN_UR
 /* ---- Resumen del mes ---- */
 const RESCONV={UX:{tcp:{libresMes:10,libresVerano:9,libresRJ:[[15,5],[10,7],[1,8]],vacaciones:30,ref:'IV Convenio TCP'}}};
 let RESM=null;
+/* Radiación cósmica estimada (opcional). Cálculo propio y aproximado (±30 %): rigidez de corte con un dipolo geomagnético excéntrico
+   ajustado a ~30 monitores de neutrones; tasa de dosis a FL370 (FL350 en vuelos de menos de 3 h) ajustada a dosis publicadas por ruta
+   (FAA/CARI, BfS, SRT Argentina); duración de cada tramo según la distancia. No usa la altitud real ni las tormentas solares. */
+const RAD={
+  AP:(()=>{const m={};for(const x of 'ABJ 5.26 -3.93|ABV 9.01 7.26|ACC 5.61 -0.17|ACE 28.95 -13.61|ADD 8.98 38.80|AEP -34.56 -58.42|AGA 30.33 -9.41|AGP 36.67 -4.50|ALC 38.28 -0.56|ALG 36.69 3.22|AMM 31.72 35.99|AMS 52.31 4.76|ARN 59.65 17.92|ASU -25.24 -57.52|ATH 37.94 23.94|ATL 33.64 -84.43|AUA 12.50 -70.02|AUH 24.43 54.65|BAH 26.27 50.63|BCN 41.30 2.08|BER 52.37 13.50|BEY 33.82 35.49|BGI 13.07 -59.49|BGY 45.67 9.70|BHX 52.45 -1.75|BIO 43.30 -2.91|BJZ 38.89 -6.82|BKK 13.69 100.75|BKO 12.53 -7.95|BLQ 44.53 11.29|BOD 44.83 -0.72|BOG 4.70 -74.15|BOM 19.09 72.87|BOS 42.36 -71.01|BRI 41.14 16.76|BRS 51.38 -2.72|BRU 50.90 4.48|BSB -15.87 -47.92|BSL 47.59 7.53|BUD 47.44 19.26|BZE 17.54 -88.31|CAI 30.12 31.41|CCS 10.60 -66.99|CDG 49.01 2.55|CGN 50.87 7.14|CLO 3.54 -76.38|CLT 35.21 -80.94|CMN 33.37 -7.59|CNF -19.63 -43.97|COR -31.32 -64.21|CPH 55.62 12.65|CPT -33.97 18.60|CRL 50.46 4.45|CTA 37.47 15.07|CTG 10.44 -75.51|CUN 21.04 -86.87|CUR 12.19 -68.96|DCA 38.85 -77.04|DEL 28.56 77.10|DEN 39.86 -104.67|DFW 32.90 -97.04|DKR 14.74 -17.49|DME 55.41 37.91|DOH 25.27 51.61|DSS 14.67 -17.07|DUB 53.42 -6.27|DUS 51.29 6.77|DXB 25.25 55.36|EDI 55.95 -3.37|EWR 40.69 -74.17|EZE -34.82 -58.54|FAO 37.01 -7.97|FCO 41.80 12.25|FEZ 33.93 -4.98|FLL 26.07 -80.15|FLR 43.81 11.20|FNC 32.70 -16.77|FOR -3.78 -38.53|FRA 50.03 8.56|FUE 28.45 -13.86|GDL 20.52 -103.31|GIG -22.81 -43.25|GLA 55.87 -4.43|GMZ 28.03 -17.21|GRU -23.43 -46.47|GRX 37.19 -3.78|GUA 14.58 -90.53|GVA 46.24 6.11|GYE -2.16 -79.88|HAM 53.63 9.99|HAV 22.99 -82.41|HEL 60.32 24.96|HKG 22.31 113.91|HND 35.55 139.78|HOG 20.79 -76.32|HOR 38.52 -28.72|IAD 38.95 -77.46|IAH 29.98 -95.34|IBZ 38.87 1.37|ICN 37.46 126.44|IST 41.26 28.74|JED 21.68 39.16|JFK 40.64 -73.78|JNB -26.14 28.24|KIX 34.43 135.24|KWI 29.24 47.97|LAD -8.86 13.23|LAS 36.08 -115.15|LAX 33.94 -118.41|LCG 43.30 -8.38|LCY 51.50 0.05|LEI 36.84 -2.37|LEN 42.59 -5.66|LGA 40.78 -73.87|LGW 51.15 -0.19|LHR 51.47 -0.45|LIM -12.02 -77.11|LIN 45.45 9.28|LIS 38.77 -9.13|LOS 6.58 3.32|LPA 27.93 -15.39|LPB -16.51 -68.19|LTN 51.87 -0.37|LUX 49.63 6.21|LYS 45.73 5.08|MAD 40.47 -3.56|MAH 39.86 4.22|MAN 53.35 -2.27|MCO 28.43 -81.31|MCT 23.59 58.28|MDE 6.16 -75.42|MDZ -32.83 -68.79|MEX 19.44 -99.07|MGA 12.14 -86.17|MIA 25.79 -80.29|MLN 35.28 -2.96|MNL 14.51 121.02|MPM -25.92 32.57|MRS 43.44 5.22|MSP 44.88 -93.22|MTY 25.78 -100.11|MUC 48.35 11.79|MVD -34.84 -56.03|MXP 45.63 8.72|NAP 40.88 14.29|NBO -1.32 36.93|NCE 43.66 7.21|NKC 18.31 -15.97|NRT 35.77 140.39|NTE 47.15 -1.61|OPO 41.24 -8.68|ORD 41.98 -87.90|ORK 51.84 -8.49|ORN 35.62 -0.62|ORY 48.72 2.38|OSL 60.19 11.10|OTP 44.57 26.09|OVD 43.56 -6.03|PDL 37.74 -25.70|PEK 40.08 116.58|PHL 39.87 -75.24|PHX 33.43 -112.01|PKX 39.51 116.41|PMI 39.55 2.74|PMO 38.18 13.10|PNA 42.77 -1.65|POS 10.60 -61.34|PRG 50.10 14.26|PTY 9.07 -79.38|PUJ 18.57 -68.36|PVG 31.14 121.81|PXO 33.07 -16.35|RAK 31.61 -8.04|REC -8.13 -34.92|REU 41.15 1.17|RUH 24.96 46.70|SAL 13.44 -89.06|SAN 32.73 -117.19|SAP 15.45 -87.92|SAW 40.90 29.31|SCL -33.39 -70.79|SCQ 42.90 -8.42|SCU 19.97 -75.84|SDQ 18.43 -69.67|SDR 43.43 -3.82|SEA 47.45 -122.31|SFO 37.62 -122.38|SIN 1.36 103.99|SJO 9.99 -84.21|SJU 18.44 -66.00|SLM 40.95 -5.50|SNN 52.70 -8.92|SNU 22.49 -79.94|SOF 42.70 23.41|SPC 28.63 -17.76|SSA -12.91 -38.33|SSG 3.76 8.71|STI 19.41 -70.60|STN 51.89 0.24|STR 48.69 9.22|SVO 55.97 37.41|SVQ 37.42 -5.90|SXM 18.04 -63.11|TER 38.76 -27.09|TFN 28.48 -16.34|TFS 28.04 -16.57|TGU 14.06 -87.22|TLS 43.63 1.37|TLV 32.01 34.89|TNG 35.73 -5.92|TPE 25.08 121.23|TRN 45.20 7.65|TUN 36.85 10.23|UIO -0.13 -78.36|VCE 45.51 12.35|VDE 27.81 -17.89|VGO 42.23 -8.63|VIE 48.11 16.57|VIT 42.88 -2.72|VLC 39.49 -0.48|VRA 23.03 -81.44|VVI -17.64 -63.14|WAW 52.17 20.97|XRY 36.74 -6.06|YUL 45.47 -73.74|YVR 49.19 -123.18|YYZ 43.68 -79.63|ZAZ 41.67 -1.04|ZRH 47.46 8.55'.split('|')){const [c,a,b]=x.split(' ');m[c]=[+a,+b]}return m})(),
+  E:[79.348,-80.856,-0.024,0.041,0.022],Dp:9,Deq:1.2,R0:6,CL:.6,CF:.35,
+  SOL:{2023:.92,2024:.88,2025:.88,2026:.92,2027:.97,2028:1.02,2029:1.07,2030:1.1,2031:1.1,2032:1.05},
+  xyz(la,lo){const a=la*Math.PI/180,b=lo*Math.PI/180;return[Math.cos(a)*Math.cos(b),Math.cos(a)*Math.sin(b),Math.sin(a)]},
+  rc(la,lo){const [pl,pn,dx,dy,dz]=RAD.E,p=RAD.xyz(la,lo),q=[p[0]-dx,p[1]-dy,p[2]-dz],r=Math.hypot(...q),m=RAD.xyz(pl,pn),sn=(q[0]*m[0]+q[1]*m[1]+q[2]*m[2])/r,c2=1-sn*sn;return 14.9*c2*c2/(r*r)},
+  rate(la,lo,fl,s){return(RAD.Deq+(RAD.Dp-RAD.Deq)*s*Math.exp(-RAD.rc(la,lo)/RAD.R0))*Math.exp(.17*(fl-370)*.03048)},
+  /* µSv de un tramo a→b (aeropuertos IATA) en el año y */
+  leg(a,b,y){const A=RAD.AP[a],B=RAD.AP[b];if(!A||!B||a===b)return null;const x1=RAD.xyz(...A),x2=RAD.xyz(...B),w=Math.acos(Math.max(-1,Math.min(1,x1[0]*x2[0]+x1[1]*x2[1]+x1[2]*x2[2])));
+    const km=w*6371,bl=.5+km/800,air=Math.max(.3,bl-.3),fl=air>=3?370:350,s=RAD.SOL[y]||1,N=24;let r=0;
+    for(let i=0;i<N;i++){const t=(i+.5)/N,A_=Math.sin((1-t)*w)/Math.sin(w),B_=Math.sin(t*w)/Math.sin(w),v=x1.map((u,k)=>A_*u+B_*x2[k]);r+=RAD.rate(Math.asin(v[2])*180/Math.PI,Math.atan2(v[1],v[0])*180/Math.PI,fl,s)}
+    r/=N;const cl=Math.min(RAD.CL,air*.6);return{u:r*(air-cl+RAD.CF*cl),h:bl}},
+  legsOf(r){return String(r||'').split('+').flatMap(sg=>{const c=sg.match(/\b[A-Z]{3}\b/g)||[];return c.slice(1).map((x,i)=>[c[i],x])})},
+  /* dosis de una actividad: total, tramos sin calcular y reparto por día (para sumar por meses) */
+  act(a){if(!a||a.type!=='vuelo')return null;const P=[];let miss=0,n=0;
+    const segs=(a.duties||[]).filter(d=>d.r).length?a.duties.filter(d=>d.r).map(d=>({d:d.d1||a.d1,r:d.r})):[{d:a.d1,r:a.route}];
+    for(const g of segs)for(const [x,y] of RAD.legsOf(g.r)){n++;const L=RAD.leg(x,y,+String(g.d||'').slice(0,4));if(L)P.push({d:g.d,u:L.u});else miss++}
+    return n?{u:P.reduce((t,x)=>t+x.u,0),parts:P,miss,n}:null},
+  /* vuelos sin duplicados: si se solapan dos importaciones (programada y realizada), cuenta la más concreta, como en la nómina */
+  flights(){const V=S.sched.filter(a=>a.type==='vuelo').map(a=>({a,w:win(a)})).filter(x=>x.w).sort((p,q)=>p.w.s-q.w.s),drop=new Set();
+    for(let i=1;i<V.length;i++)for(let j=i-1;j>=0&&j>=i-6;j--){const p=V[j],q=V[i];if(drop.has(p.a)||drop.has(q.a))continue;if(Math.min(p.w.e,q.w.e)-Math.max(p.w.s,q.w.s)>18e5){drop.add(p.a.d1>q.a.d1?q.a:p.a);break}}
+    return V.map(x=>x.a).filter(a=>!drop.has(a))},
+  sum(a0,a1,F){let u=0,miss=0,f=0;const top=[];for(const a of F||RAD.flights()){const R=RAD.act(a);if(!R)continue;const v=R.parts.filter(x=>x.d>=a0&&x.d<=a1).reduce((t,x)=>t+x.u,0);if(R.parts.some(x=>x.d>=a0&&x.d<=a1)||(!R.parts.length&&a.d1>=a0&&a.d1<=a1)){f++;miss+=R.miss;top.push([a,v])}u+=v}
+    return{u,miss,f,top:top.sort((x,y)=>y[1]-x[1])}},
+  fmt:u=>u>=1000?num(u/1000).replace(/0$/,'')+' mSv':Math.round(u)+' µSv',
+  NM:(()=>{const m={};for(const x of 'ABJ Abiyán|ABV Abuya|ACC Acra|ACE Lanzarote|ADD Adís Abeba|AEP Buenos Aires Aeroparque|AGA Agadir|AGP Málaga|ALC Alicante|ALG Argel|AMM Amán|AMS Ámsterdam|ARN Estocolmo|ASU Asunción|ATH Atenas|ATL Atlanta|AUA Aruba|AUH Abu Dabi|BAH Baréin|BCN Barcelona|BER Berlín|BEY Beirut|BGI Barbados|BGY Bérgamo|BHX Birmingham|BIO Bilbao|BJZ Badajoz|BKK Bangkok|BKO Bamako|BLQ Bolonia|BOD Burdeos|BOG Bogotá|BOM Bombay|BOS Boston|BRI Bari|BRS Bristol|BRU Bruselas|BSB Brasilia|BSL Basilea|BUD Budapest|BZE Belice|CAI El Cairo|CCS Caracas|CDG París Charles de Gaulle|CGN Colonia|CLO Cali|CLT Charlotte|CMN Casablanca|CNF Belo Horizonte|COR Córdoba (Argentina)|CPH Copenhague|CPT Ciudad del Cabo|CRL Charleroi|CTA Catania|CTG Cartagena de Indias|CUN Cancún|CUR Curazao|DCA Washington National|DEL Delhi|DEN Denver|DFW Dallas|DKR Dakar (antiguo)|DME Moscú Domodédovo|DOH Doha|DSS Dakar|DUB Dublín|DUS Düsseldorf|DXB Dubái|EDI Edimburgo|EWR Nueva York Newark|EZE Buenos Aires Ezeiza|FAO Faro|FCO Roma|FEZ Fez|FLL Fort Lauderdale|FLR Florencia|FNC Madeira|FOR Fortaleza|FRA Fráncfort|FUE Fuerteventura|GDL Guadalajara (México)|GIG Río de Janeiro|GLA Glasgow|GMZ La Gomera|GRU São Paulo|GRX Granada|GUA Guatemala|GVA Ginebra|GYE Guayaquil|HAM Hamburgo|HAV La Habana|HEL Helsinki|HKG Hong Kong|HND Tokio Haneda|HOG Holguín|HOR Horta (Azores)|IAD Washington Dulles|IAH Houston|IBZ Ibiza|ICN Seúl|IST Estambul|JED Yeda|JFK Nueva York|JNB Johannesburgo|KIX Osaka|KWI Kuwait|LAD Luanda|LAS Las Vegas|LAX Los Ángeles|LCG A Coruña|LCY Londres City|LEI Almería|LEN León|LGA Nueva York LaGuardia|LGW Londres Gatwick|LHR Londres Heathrow|LIM Lima|LIN Milán Linate|LIS Lisboa|LOS Lagos|LPA Gran Canaria|LPB La Paz|LTN Londres Luton|LUX Luxemburgo|LYS Lyon|MAD Madrid|MAH Menorca|MAN Mánchester|MCO Orlando|MCT Mascate|MDE Medellín|MDZ Mendoza|MEX Ciudad de México|MGA Managua|MIA Miami|MLN Melilla|MNL Manila|MPM Maputo|MRS Marsella|MSP Mineápolis|MTY Monterrey|MUC Múnich|MVD Montevideo|MXP Milán Malpensa|NAP Nápoles|NBO Nairobi|NCE Niza|NKC Nuakchot|NRT Tokio Narita|NTE Nantes|OPO Oporto|ORD Chicago|ORK Cork|ORN Orán|ORY París Orly|OSL Oslo|OTP Bucarest|OVD Asturias|PDL Ponta Delgada|PEK Pekín|PHL Filadelfia|PHX Phoenix|PKX Pekín Daxing|PMI Palma|PMO Palermo|PNA Pamplona|POS Puerto España|PRG Praga|PTY Panamá|PUJ Punta Cana|PVG Shanghái|PXO Porto Santo|RAK Marrakech|REC Recife|REU Reus|RUH Riad|SAL San Salvador|SAN San Diego|SAP San Pedro Sula|SAW Estambul Sabiha|SCL Santiago de Chile|SCQ Santiago de Compostela|SCU Santiago de Cuba|SDQ Santo Domingo|SDR Santander|SEA Seattle|SFO San Francisco|SIN Singapur|SJO San José (Costa Rica)|SJU San Juan (Puerto Rico)|SLM Salamanca|SNN Shannon|SNU Santa Clara (Cuba)|SOF Sofía|SPC La Palma|SSA Salvador de Bahía|SSG Malabo|STI Santiago (Rep. Dominicana)|STN Londres Stansted|STR Stuttgart|SVO Moscú Sheremétievo|SVQ Sevilla|SXM San Martín|TER Terceira (Azores)|TFN Tenerife Norte|TFS Tenerife Sur|TGU Tegucigalpa|TLS Toulouse|TLV Tel Aviv|TNG Tánger|TPE Taipéi|TRN Turín|TUN Túnez|UIO Quito|VCE Venecia|VDE El Hierro|VGO Vigo|VIE Viena|VIT Vitoria|VLC Valencia|VRA Varadero|VVI Santa Cruz (Bolivia)|WAW Varsovia|XRY Jerez|YUL Montreal|YVR Vancouver|YYZ Toronto|ZAZ Zaragoza|ZRH Zúrich'.split('|')){const i=x.indexOf(' ');m[x.slice(0,i)]=x.slice(i+1)}return m})(),
+  key:s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),
+  /* ida y vuelta desde «from» a cada aeropuerto conocido, con el factor solar de este año */
+  table(from){const y=new Date().getFullYear(),T=[];for(const c of Object.keys(RAD.AP)){if(c===from)continue;const a=RAD.leg(from,c,y),b=RAD.leg(c,from,y);if(a&&b)T.push({c,n:RAD.NM[c]||c,u:a.u+b.u,h:a.h})}return T}
+};
+let RADM=null;
+/* Buscador: radiación estimada de ida y vuelta a cada destino desde tu base, para comparar */
+function radSheet(){const b=(crew(S.uid).base||'MAD').toUpperCase(),from=RAD.AP[b]?b:'MAD';
+  sheet(`<h2>Radiación por destino</h2><p class="sub">Ida y vuelta, estimada para este año. Escribe un destino o compáralos todos.</p>
+<form id="fRad" class="frm" novalidate onsubmit="return false"><div class="grid2"><label class="f">Desde<select name="rf">${Object.keys(RAD.AP).sort((x,y)=>RAD.NM[x].localeCompare(RAD.NM[y],'es')).map(c=>`<option value="${c}"${c===from?' selected':''}>${esc(RAD.NM[c])} (${c})</option>`).join('')}</select></label>
+<label class="f">Ordenar<select name="ro"><option value="d">Más dosis primero</option><option value="a">Menos dosis primero</option><option value="n">Por nombre</option></select></label></div>
+<label class="f">Buscar destino<input name="rq" type="search" autocomplete="off" placeholder="Bogotá, MEX, Nueva York…" enterkeyhint="search"></label></form>
+<div id="radOut" class="rgrid"></div><p class="sub" style="margin:12px 0 0;font-size:13px">Estimación aproximada (±30 %) según la ruta y la duración típica del vuelo. No tiene en cuenta la altitud real ni las tormentas solares. La dosis oficial es la que calcula tu compañía.</p>
+<div class="acts" style="position:static;justify-content:flex-start"><button class="btn" data-a="close">Cerrar</button></div>`);radList()}
+function radList(){const f=$('#fRad'),out=$('#radOut');if(!f||!out)return;const from=f.rf.value,q=RAD.key(f.rq.value.trim()),o=f.ro.value;
+  let T=RAD.table(from);const max=Math.max(1,...T.map(x=>x.u));
+  if(q)T=T.filter(x=>RAD.key(x.n).includes(q)||x.c.toLowerCase().startsWith(q));
+  T.sort(o==='a'?(x,y)=>x.u-y.u:o==='n'?(x,y)=>x.n.localeCompare(y.n,'es'):(x,y)=>y.u-x.u);
+  if(q.length===3){const i=T.findIndex(x=>x.c.toLowerCase()===q);if(i>0)T.unshift(...T.splice(i,1))}
+  const L=q?T:T.slice(0,60),hh=h=>{const m=Math.round(h*2)/2;return(m%1?num(m).replace(/0$/,''):String(m))+' h'};
+  out.innerHTML=L.length?L.map(x=>`<div class="rb"><div class="rbt"><span>${esc(x.n)} <small style="display:inline;color:var(--mut)">${x.c}</small></span><b>${RAD.fmt(x.u)}</b></div><div class="rbb"><i style="width:${Math.max(2,Math.round(x.u/max*100))}%;background:var(--blue)"></i></div><small>≈ ${hh(x.h)} cada trayecto</small></div>`).join('')+(!q&&T.length>L.length?`<p class="sub" style="margin:0;font-size:13px">Y ${T.length-L.length} destinos más: búscalos por nombre.</p>`:''):'<p class="sub" style="margin:0">No conozco ese destino. Prueba con el nombre de la ciudad o el código de 3 letras.</p>'}
+
 function dutyList(){const c=crew(S.uid),bTZ=IANA[(c.base||'MAD').toUpperCase()]||'Europe/Madrid',desf=coSet().desfirma??30,out=[];
   for(const a of S.sched){if(a.type==='vuelo'){const L=a.duties&&a.duties.length?a.duties:[{d1:a.d1,t1:a.t1,d2:a.d2,t2:a.t2,bl:a.bloque}];
       for(const x of L){const s=FTL.at(x.d1,x.t1||'00:00',bTZ);let e=FTL.at(x.d2||x.d1,x.t2||x.t1||'00:00',bTZ);if(e<=s)e+=864e5;let bl=x.bl!=null?x.bl:(L.length===1?a.bloque:null);
@@ -1166,7 +1330,7 @@ function resCalc(mes){const c=crew(S.uid),bTZ=IANA[(c.base||'MAD').toUpperCase()
   const nights=Object.values(V.days).filter(t=>t[1]==='C').length;
   return{mes,flown:V.flown,est:V.est,h28:sum(end-28*day,end,x=>x.bl),hY:sum(FTL.at(y+'-01-01','00:00',bTZ),Math.min(end,FTL.at((y+1)+'-01-01','00:00',bTZ)),x=>x.bl),h12:sum(end-365*day,end,x=>x.bl),
     d7:sum(end-7*day,end,x=>(x.e-x.s)/6e4),d14:sum(end-14*day,end,x=>(x.e-x.s)/6e4),d28:sum(end-28*day,end,x=>(x.e-x.s)/6e4),lib,rj,va,im,nights,any:S.sched.some(a=>a.d1<=D1&&(a.d2||a.d1)>=D0)}}
-function renderOptCards(){const el=$('#optc');if(!el)return;const o=optGet();if(!S.uid||(!o.cal&&!o.res&&!cpOn())){el.innerHTML='';return}let h=cpCard();
+function renderOptCards(){const el=$('#optc');if(!el)return;const o=optGet();if(!S.uid||(!o.cal&&!o.res&&!o.rad&&!cpOn())){el.innerHTML='';return}let h=cpCard();
   if(o.cal)h+=`<div class="imp"><b>Calendario</b><p class="sub" style="margin:0">Suscríbete una vez y tu calendario se actualizará solo cuando importes la programación. Si lo prefieres, descarga el archivo y añádelo de una vez (no se actualiza).</p>
 <div class="btns"><button type="button" class="btn pri sm" data-a="calsub">Suscribirme</button><button type="button" class="btn sm" data-a="calics">Descargar archivo</button><button type="button" class="btn sm" data-a="calnew">Cambiar el enlace</button></div><div class="btns" id="calLink"></div><p class="sub" id="calMsg" style="margin:0;font-size:14px" aria-live="polite"></p></div>`;
   if(o.res){const now=new Date(),cur=now.getFullYear()+'-'+pad(now.getMonth()+1);RESM=RESM||cur;const R=resCalc(RESM),c=crew(S.uid),RC=RESCONV[c.company]?.[GRP(c.puesto)],mm=+RESM.slice(5);
@@ -1179,6 +1343,17 @@ ${bar('Actividad 7 días',R.d7,60,'h')}${bar('Actividad 14 días',R.d14,110,'h')
 ${bar('Días libres',R.lib,minL||0,'días',minL?'Mínimo del convenio: '+minL+(R.rj?' (con '+R.rj+' días de RJ)':(mm===7||mm===8?' (julio y agosto)':'')):'',1)}
 ${bar('Noches fuera de base',R.nights,0,'')}${R.im?bar('Imaginarias',R.im,0,''):''}${bar('Vacaciones en '+RESM.slice(0,4),R.va,RC?RC.vacaciones:0,'días')}</div>
 <p class="sub" style="margin:6px 0 0;font-size:13px">Límites EASA (ORO.FTL.210) hasta el final del mes, con lo que tengas importado: si falta algún mes, las cifras salen más bajas. La actividad cuenta vuelos y cursos con hora.</p></div>`}
+  if(o.rad){const now=new Date(),cur=now.getFullYear()+'-'+pad(now.getMonth()+1);RADM=RADM||cur;const [y,m]=RADM.split('-').map(Number),dim=new Date(Date.UTC(y,m,0)).getUTCDate(),D1=RADM+'-'+pad(dim);
+    const F=RAD.flights(),td=new Date().toISOString().slice(0,10),H=D1<td?D1:td,fut=RADM+'-01'>td,M=RAD.sum(RADM+'-01',D1,F);
+    const end=fut?D1:H,Y=RAD.sum(y+'-01-01',end,F),d12=FTL.addD(end,-364),A12=RAD.sum(d12,end,F),first=F.map(a=>a.d1).sort()[0],T=first?RAD.sum(first,end,F):{u:0},hl=fut?'hasta fin de mes (con lo programado)':end===td?'hasta hoy':'hasta el '+fd(end);
+    const li=(l,v,x)=>`<div class="rb"><div class="rbt"><span>${esc(l)}</span><b>${esc(v)}</b></div>${x?`<small>${esc(x)}</small>`:''}</div>`;
+    h+=`<div class="imp"><div class="row" style="justify-content:space-between;align-items:center"><b>Radiación de ${esc(mesTxt(RADM))}</b><span class="btns" style="margin:0"><button type="button" class="x" data-a="radm" data-st="-1" aria-label="Mes anterior">‹</button><button type="button" class="x" data-a="radm" data-st="1" aria-label="Mes siguiente">›</button></span></div>
+${M.f?'':'<p class="sub" style="margin:4px 0 0">No tienes vuelos importados de este mes.</p>'}
+<div class="rgrid">${li('Este mes',RAD.fmt(M.u),M.f?M.f+(M.f===1?' vuelo o rotación':' vuelos o rotaciones'):'')}${li('Año '+y+' '+hl,RAD.fmt(Y.u))}${li('Últimos 12 meses '+hl,RAD.fmt(A12.u))}${first?li('Total importado',RAD.fmt(T.u),'Desde '+mesTxt(first.slice(0,7))+', '+hl):''}</div>
+${M.top.some(x=>x[1]>0)?`<p class="sub" style="margin:8px 0 4px;font-size:13px">Lo que más suma este mes:</p><div class="rgrid">${M.top.slice(0,3).filter(x=>x[1]>0).map(([a,v])=>li(fd(a.d1)+' · '+String(a.route||'').replace(/\s*\+\s*/g,' + '),RAD.fmt(v))).join('')}</div>`:''}
+${M.miss?`<p class="sub" style="margin:6px 0 0;font-size:13px">${M.miss} tramo${M.miss>1?'s':''} sin calcular: aeropuerto que la app no conoce.</p>`:''}
+<div class="btns"><button type="button" class="btn sm" data-a="radcmp">Comparar destinos</button></div>
+<p class="sub" style="margin:6px 0 0;font-size:13px">Estimación aproximada (±30 %) con la ruta y la duración típica de cada vuelo, sin la altitud real ni las tormentas solares. Solo cuenta lo que tengas importado: para que el acumulado sea real, importa la programación realizada de los meses ya volados. La dosis oficial es la que calcula tu compañía. Como referencia, en el embarazo el límite para el feto es 1 mSv desde que se comunica.</p></div>`}
   el.innerHTML=h}
 
 /* Coche compartido al aeropuerto (opcional). Solo lo ven los compañeros de tu compañía que también lo activan:
@@ -1277,11 +1452,12 @@ function schedRow(a,del){const x=pd(a.d1),det=[!DAY(a.type)&&(a.t1||a.t2)?(a.t1|
 /* Importar: pegar texto, PDF o captura */
 const LIB={};function loadJS(src){return LIB[src]||(LIB[src]=new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete LIB[src];ko(new Error('net'))};document.head.appendChild(s)}))}
 async function pdfText(file){const V='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await loadJS(V+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=V+'pdf.worker.min.js';
-  const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,out=[];
-  for(let n=1;n<=doc.numPages;n++){const c=await (await doc.getPage(n)).getTextContent(),L=[];
-    for(const it of c.items){if(!it.str||!it.str.trim())continue;const y=it.transform[5];let l=L.find(l=>Math.abs(l.y-y)<3);if(!l){l={y,it:[]};L.push(l)}l.it.push({x:it.transform[4],s:it.str})}
+  const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,out=[],P=[];
+  for(let n=1;n<=doc.numPages;n++){const pg=await doc.getPage(n),c=await pg.getTextContent(),L=[],H=(pg.view&&pg.view[3])||842;
+    for(const it of c.items){if(!it.str||!it.str.trim())continue;const y=it.transform[5];P.push({s:it.str,x:it.transform[4],w:it.width||it.str.length*4,y:H-y,h:it.height||Math.abs(it.transform[3])||8,p:n-1});let l=L.find(l=>Math.abs(l.y-y)<3);if(!l){l={y,it:[]};L.push(l)}l.it.push({x:it.transform[4],s:it.str})}
     L.sort((a,b)=>b.y-a.y);for(const l of L)out.push(l.it.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' '))}
-  return out.join('\n')}
+  const txt=out.join('\n');if(IBR.is(txt)){try{const t=IBR.text(P);if(t)return t}catch(e){console.error(e)}}
+  return txt}
 async function imgText(file,prog){
   const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ko(new Error('img'));i.src=URL.createObjectURL(file)});
   const sc=Math.min(2,2600/img.naturalWidth),cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*sc);cv.height=Math.round(img.naturalHeight*sc);
@@ -1289,10 +1465,13 @@ async function imgText(file,prog){
   const d=x.getImageData(0,0,cv.width,cv.height),p=d.data;for(let i=0;i<p.length;i+=4){const v=.299*p[i]+.587*p[i+1]+.114*p[i+2]>150?255:0;p[i]=p[i+1]=p[i+2]=v}x.putImageData(d,0,0);
   prog('Descargando el lector (solo la primera vez)…');await loadJS('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
   const w=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')prog('Leyendo… '+Math.round(m.progress*100)+' %')}});
-  try{await w.setParameters({tessedit_pageseg_mode:'6'});return (await w.recognize(cv)).data.text}finally{w.terminate()}}
+  try{await w.setParameters({tessedit_pageseg_mode:'6'});const r=(await w.recognize(cv)).data,t=r.text||'';
+    /* Iberia: se borran las líneas de la cuadrícula y se vuelve a leer, ahora con la posición de cada palabra */
+    if(IBR.is(t)){try{prog('Leyendo la cuadrícula…');IBR.unline(d,cv.width,cv.height);x.putImageData(d,0,0);const r2=(await w.recognize(cv)).data,n=IBR.text(IBR.words(r2));if(n)return n}catch(e){console.error(e)}}
+    return t}finally{w.terminate()}}
 const coSet=()=>S.companies[crew(S.uid).company]?.settings||{};
 function impOpts(f){const base=(crew(S.uid).base||'').toUpperCase(),m={};for(const el of f.querySelectorAll('[data-fm]'))m[el.dataset.fm]=Math.max(0,+el.value||0);
-  return{utc:f.elements.utc.checked,tz:['LPA','TFN','TFS','ACE','FUE','SPC','VDE','GMZ'].includes(base)?'Atlantic/Canary':'Europe/Madrid',firmaMap:m,firmaDef:Math.max(0,+f.elements.fo.value||0),desfirma:Math.max(0,+f.elements.dm.value||0),transH:coSet().reglas?.[GRP(crew(S.uid).puesto)]?.transH||coSet().reglas?.tcp?.transH||6.5,firmaReglas:coSet().firmaReglas?.[GRP(crew(S.uid).puesto)]||null,funciones:coSet().funciones||null,codes:(()=>{const cd=coSet().codigos;return cd?(cd[GRP(crew(S.uid).puesto)]||cd.todos||null):null})(),base}}
+  return{utc:f.elements.utc.checked,tz:['LPA','TFN','TFS','ACE','FUE','SPC','VDE','GMZ'].includes(base)?'Atlantic/Canary':'Europe/Madrid',firmaMap:m,firmaDef:Math.max(0,+f.elements.fo.value||0),desfirma:Math.max(0,+f.elements.dm.value||0),transH:coSet().reglas?.[GRP(crew(S.uid).puesto)]?.transH||coSet().reglas?.tcp?.transH||6.5,firmaReglas:coSet().firmaReglas?.[GRP(crew(S.uid).puesto)]||null,funciones:coSet().funciones||null,codes:(()=>{const cd=coSet().codigos,g=GRP(crew(S.uid).puesto);return (cd&&cd[g])||(crew(S.uid).company==='IB'&&g==='tcp'?IBTCP:null)||(cd&&cd.todos)||null})(),base}}
 function impSheet(text,src){
   let st={};try{st=JSON.parse(localStorage.getItem('imp')||'{}')}catch(e){}
   const cs=coSet(),FR=cs.firmaReglas?.[GRP(crew(S.uid).puesto)],fmap=FR?{}:{B787:90,B737:70,...(cs.firma&&typeof cs.firma==='object'?cs.firma:{})},sf=st.f||{};st.fo??=cs.firmaOtras??70;st.dm??=cs.desfirma??30;
@@ -1374,7 +1553,7 @@ const LOAD={
   offers:async()=>{S.offers=(await q(sb.from('offers').select('*').order('created_at',{ascending:false}).limit(1000))).map(MO)},
   props:async()=>{S.props=(await q(sb.from('props').select('*').limit(1000))).map(MP)},
   crew:async()=>{const m={};for(const r of await q(sb.from('profiles').select('*')))m[r.id]=r;S.crew=m},
-  sched:async()=>{S.sched=(await q(sb.from('schedules').select('id,act').eq('owner',S.uid).limit(1000))).map(r=>({...r.act,id:r.id}))},
+  sched:async()=>{const R=[];for(let i=0;i<20;i++){const r=await q(sb.from('schedules').select('id,act').eq('owner',S.uid).order('id').range(i*1000,i*1000+999));R.push(...r);if(r.length<1000)break}S.sched=R.map(r=>({...r.act,id:r.id}))},
   rosters:async()=>{const m={};for(const r of await q(sb.from('rosters').select('*')))m[r.user_id]={acts:r.acts||[],updated:T(r.updated_at)};S.rosters=m},
   companies:async()=>{const m={};for(const r of await q(sb.from('companies').select('id,name,settings')))m[r.id]=r;S.companies=m},
   carpool:async()=>{try{const m={};for(const r of await q(sb.from('carpool').select('*')))m[r.user_id]=r;S.cp=m}catch(e){S.cp={}}},
@@ -1438,6 +1617,8 @@ document.addEventListener('click',async e=>{
   else if(a==='calics')icsDownload();
   else if(a==='calcopy'){try{await navigator.clipboard.writeText(b.dataset.u);toast('Enlace copiado')}catch(e){prompt('Copia el enlace:',b.dataset.u)}}
   else if(a==='resm'){RESM=mesAdd(RESM,+b.dataset.st);renderOptCards()}
+  else if(a==='radm'){RADM=mesAdd(RADM,+b.dataset.st);renderOptCards()}
+  else if(a==='radcmp')radSheet();
   else if(a==='fxu')fxLoad(true);
   else if(a==='fxd'||a==='fxs'){const f=$('#fFx');if(f&&f.elements.fxf.value){const E=f.elements;if(a==='fxs'){const x=E.fxf.value;E.fxf.value=E.fxt.value;E.fxt.value=x}else{E.fxf.value=b.dataset.c;E.fxt.value=FX.home}fxRun()}}
   else if(a==='findDates'){const t=new Date();t.setDate(t.getDate()+1);findSheet(ymd(t),ymd(t))}
@@ -1495,12 +1676,12 @@ document.addEventListener('change',e=>{const t=e.target;
   const k={fBase:'base',fFlota:'flota',fPuesto:'puesto',fMes:'mes'}[t.id];if(k){S.f[k]=t.value;renderBoard()}
   if(t.id==='fit'){S.fit=t.checked;renderBoard()}
   if(t.id==='shr'){t.disabled=true;(t.checked?syncRoster(S.sched).then(ok=>{if(ok)toast('Programación compartida')}):write(()=>A.rosterDel(),'Ya no compartes tu programación')).finally(()=>{if(t.isConnected)t.disabled=false})}
-  if(t.closest('#fChk'))chkCalc();if(t.closest('#fFtl'))ftlRun(t);if(t.closest('#fFx'))fxRun();if(t.closest('#fNom')&&t.name!=='nf')nomRun();
+  if(t.closest('#fChk'))chkCalc();if(t.closest('#fFtl'))ftlRun(t);if(t.closest('#fFx'))fxRun();if(t.closest('#fRad'))radList();if(t.closest('#fNom')&&t.name!=='nf')nomRun();
   if(t.id==='impPdf'||t.id==='impImg')impFile(t);if(t.name==='nf'&&t.closest('#fNom'))nomFile(t);if(t.closest('#opts'))optToggle(t);
   if(t.closest('#fImp'))impCalc();
   if(t.closest('#fFind'))findCalc();
 });
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){S.f.q=t.value;renderBoard()}if(t.closest('#fProfile'))S.pfDirty=true;if(t.closest('#fChk'))chkCalc();if(t.closest('#fFtl'))ftlRun(t);if(t.closest('#fFx'))fxRun();if(t.closest('#fNom')&&t.name!=='nf')nomRun();if(t.closest('#fImp'))impCalc();
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){S.f.q=t.value;renderBoard()}if(t.closest('#fProfile'))S.pfDirty=true;if(t.closest('#fChk'))chkCalc();if(t.closest('#fFtl'))ftlRun(t);if(t.closest('#fFx'))fxRun();if(t.closest('#fRad'))radList();if(t.closest('#fNom')&&t.name!=='nf')nomRun();if(t.closest('#fImp'))impCalc();
   const fp=t.closest('#fProp');if(fp){propChecks();if(fp.dataset.force){delete fp.dataset.force;fp.querySelector('button.pri').textContent='Enviar propuesta'}}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
 addEventListener('hashchange',route);
