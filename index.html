@@ -1307,7 +1307,7 @@ function radSheet(){const b=(crew(S.uid).base||'MAD').toUpperCase(),from=RAD.AP[
 <label class="f">Ordenar<select name="ro"><option value="d">Más dosis primero</option><option value="a">Menos dosis primero</option><option value="n">Por nombre</option></select></label></div>
 <label class="f">Buscar destino<input name="rq" type="search" autocomplete="off" placeholder="Bogotá, MEX, Nueva York…" enterkeyhint="search"></label></form>
 <div id="radOut" class="rgrid"></div><p class="sub" style="margin:12px 0 0;font-size:13px">Estimación aproximada (±30 %) según la ruta y la duración típica del vuelo. No tiene en cuenta la altitud real ni las tormentas solares. La dosis oficial es la que calcula tu compañía.</p>
-<div class="acts" style="position:static;justify-content:flex-start"><button class="btn" data-a="close">Cerrar</button></div>`);radList()}
+<div class="acts"><button class="btn pri" data-a="close">Cerrar</button></div>`);radList()}
 function radList(){const f=$('#fRad'),out=$('#radOut');if(!f||!out)return;const from=f.rf.value,q=RAD.key(f.rq.value.trim()),o=f.ro.value;
   let T=RAD.table(from);const max=Math.max(1,...T.map(x=>x.u));
   if(q)T=T.filter(x=>RAD.key(x.n).includes(q)||x.c.toLowerCase().startsWith(q));
