@@ -179,7 +179,7 @@ body:not([data-auth=out]) #auth{display:none}
 .x{min-height:40px;min-width:40px;border-radius:10px;border:1px solid var(--line);background:none;cursor:pointer;font-size:20px;line-height:1}
 </style>
 <div class="two"><div class="ga"><h2 class="h2" style="margin-top:6px">Mi programación</h2><p class="sub">Sirve para avisarte de solapes, descansos cortos y exceso de horas antes de proponer o aceptar un cambio. Es privada salvo que decidas compartirla.</p><div class="imp" style="background:var(--soft)"><b>Buscar cambios</b><p class="sub" style="margin:0">Elige unos días y Crewora te dice con qué compañeros puedes cambiar legalmente. También puedes pulsar ⇄ en cualquier actividad de tu programación.</p><div class="btns"><button type="button" class="btn pri sm" data-a="findDates">Buscar por fechas</button></div></div>
-<div class="imp"><b>Herramientas</b><p class="sub" style="margin:0">Calculadora FTL: actividad máxima y descansos según EASA y tu convenio (también con ⏱ en cada vuelo). Conversor de moneda para tus escalas. Comprobar tu nómina con lo que has volado.</p><div class="btns"><button type="button" class="btn sm" data-a="ftl">Calculadora FTL</button><button type="button" class="btn sm" data-a="fx">Conversor de moneda</button><button type="button" class="btn sm" data-a="nom">Comprobar nómina</button></div></div>
+<div class="imp"><b>Herramientas</b><p class="sub" style="margin:0">Calculadora FTL: actividad máxima y descansos según EASA y tu convenio (también con ⏱ en cada vuelo). Conversor de moneda para tus escalas. Comprobar tu nómina con lo que has volado. Logbook en PDF con tus vuelos.</p><div class="btns"><button type="button" class="btn sm" data-a="ftl">Calculadora FTL</button><button type="button" class="btn sm" data-a="fx">Conversor de moneda</button><button type="button" class="btn sm" data-a="nom">Comprobar nómina</button><button type="button" class="btn sm" data-a="logb">Logbook</button></div></div>
 <div id="optc"></div>
 <div class="imp"><b>Importar mi programación</b><p class="sub" style="margin:0" id="impHint">Trae el mes entero del portal de tripulantes: copia la tabla de Consulta de servicios y pégala, o sube un PDF o una captura de pantalla.</p>
 <div class="btns"><button type="button" class="btn pri sm" data-a="impPaste">Pegar texto</button><label class="btn sm">Subir PDF<input type="file" accept="application/pdf,.pdf" id="impPdf" hidden></label><label class="btn sm">Subir captura<input type="file" accept="image/*" id="impImg" hidden></label></div></div>
@@ -372,6 +372,8 @@ const IMP={
       const opL=l=>{const k=K(l);return !(k&&(/^(VS|TT)$/.test(k[2])||/situaci|traslado/i.test(k[1])))},blk=g=>Math.round(g.filter(opL).reduce((s,l)=>s+(l.e-l.s),0)/6e4);
       const sitm=g=>Math.round(g.filter(l=>!opL(l)).reduce((s,l)=>s+(l.e-l.s),0)/6e4);
       const act={type:'vuelo',d1:W[0].d1,t1:W[0].t1,t2:W.at(-1).t2,bloque:blk(r),route:[r[0].dep||'?',...r.map(l=>l.arr||'?')].join('–'),flight:r.map(l=>l.flight).join(' ')};
+      /* cada tramo, para el logbook (hora de la base) */
+      act.legs=r.map(l=>{const x={d:l.a.d,t1:l.a.t,t2:l.b.t,o:l.dep||'',a:l.arr||'',f:l.flight||''};if(l.b.d!==l.a.d)x.d2=l.b.d;if(!opL(l))x.s=1;return x});
       if(W.at(-1).d2!==W[0].d1)act.d2=W.at(-1).d2;
       let fl=IMP.fleet(r[0].flota);if(/^(B737|A3[12]0|E195)$/.test(fl)&&r.some(l=>l.e-l.s>=7.5*36e5))fl=Object.keys(o.firmaMap||{}).find(k=>!/^(B737|A3[12]0|E195)$/.test(k))||'';if(fl&&!o.noFlota)act.flota=fl;
       const fn=(o.funciones||{})[r[0].func];if(fn)act.funcion=fn;
@@ -1289,7 +1291,7 @@ const RAD={
     return n?{u:P.reduce((t,x)=>t+x.u,0),parts:P,miss,n}:null},
   /* vuelos sin duplicados: si se solapan dos importaciones (programada y realizada), cuenta la más concreta, como en la nómina */
   flights(){const V=S.sched.filter(a=>a.type==='vuelo').map(a=>({a,w:win(a)})).filter(x=>x.w).sort((p,q)=>p.w.s-q.w.s),drop=new Set();
-    for(let i=1;i<V.length;i++)for(let j=i-1;j>=0&&j>=i-6;j--){const p=V[j],q=V[i];if(drop.has(p.a)||drop.has(q.a))continue;if(Math.min(p.w.e,q.w.e)-Math.max(p.w.s,q.w.s)>18e5){drop.add(p.a.d1>q.a.d1?q.a:p.a);break}}
+    for(let i=1;i<V.length;i++)for(let j=i-1;j>=0&&j>=i-6;j--){const p=V[j],q=V[i];if(drop.has(p.a)||drop.has(q.a))continue;if(Math.min(p.w.e,q.w.e)-Math.max(p.w.s,q.w.s)>18e5){const sc=a=>(a.legs?2:0)+(a.bloque!=null?1:0),dp=sc(p.a)-sc(q.a);drop.add(dp>0?q.a:dp<0?p.a:p.a.d1>q.a.d1?q.a:p.a);break}}
     return V.map(x=>x.a).filter(a=>!drop.has(a))},
   sum(a0,a1,F){let u=0,miss=0,f=0;const top=[];for(const a of F||RAD.flights()){const R=RAD.act(a);if(!R)continue;const v=R.parts.filter(x=>x.d>=a0&&x.d<=a1).reduce((t,x)=>t+x.u,0);if(R.parts.some(x=>x.d>=a0&&x.d<=a1)||(!R.parts.length&&a.d1>=a0&&a.d1<=a1)){f++;miss+=R.miss;top.push([a,v])}u+=v}
     return{u,miss,f,top:top.sort((x,y)=>y[1]-x[1])}},
@@ -1300,6 +1302,79 @@ const RAD={
   table(from){const y=new Date().getFullYear(),T=[];for(const c of Object.keys(RAD.AP)){if(c===from)continue;const a=RAD.leg(from,c,y),b=RAD.leg(c,from,y);if(a&&b)T.push({c,n:RAD.NM[c]||c,u:a.u+b.u,h:a.h})}return T}
 };
 let RADM=null;
+/* Logbook: PDF con los vuelos de unas fechas, a partir de las programaciones importadas (mejor la realizada).
+   El PDF se hace en el propio móvil, sin librerías ni conexión. */
+const PDFW={
+  W:(()=>{const w={},s=" 278|!278|\"355|#556|$556|%889|&667|'191|(333|)333|*389|+584|,278|-333|.278|/278|:278|;278|<584|=584|>584|?556|@1015|[278|\\278|]278|^469|_556|`333|{334||260|}334|~584|A667|B667|C722|D722|E667|F611|G778|H722|I278|J500|K667|L556|M833|N722|O778|P667|Q778|R722|S667|T611|U722|V667|W944|X667|Y667|Z611|a556|b556|c500|d556|e556|f278|g556|h556|i222|j222|k500|l222|m833|n556|o556|p556|q556|r333|s500|t278|u556|v500|w722|x500|y500|z500";
+    for(const x of s.split('|'))if(x.length>1)w[x[0]]=+x.slice(1);for(let i=0;i<10;i++)w[i]=556;w['|']=260;return w})(),
+  base:ch=>ch.normalize('NFD')[0],
+  tw(s,sz,b){let t=0;for(const ch of String(s))t+=(PDFW.W[ch]??PDFW.W[PDFW.base(ch)]??556);return t*sz/1000*(b?1.06:1)},
+  fit(s,sz,b,max){s=String(s);if(PDFW.tw(s,sz,b)<=max)return s;while(s.length>1&&PDFW.tw(s+'…',sz,b)>max)s=s.slice(0,-1);return s+'…'},
+  CP:{'€':128,'‚':130,'„':132,'…':133,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'™':153},
+  enc(s){let o='';for(const ch of String(s)){let c=PDFW.CP[ch]??ch.codePointAt(0);if(c>255)c=63;const b=String.fromCharCode(c);o+=(b==='('||b===')'||b==='\\')?'\\'+b:b}return o},
+  doc(){const P=[];let c=null;const D={W:595.28,H:841.89,page(){c=[];P.push(c);return D},
+      text(x,y,s,sz=9,b=false,rgb=[.07,.11,.17],al='l'){const w=PDFW.tw(s,sz,b),X=al==='r'?x-w:al==='c'?x-w/2:x;c.push(`BT /F${b?2:1} ${sz} Tf ${rgb.join(' ')} rg ${X.toFixed(2)} ${(D.H-y).toFixed(2)} Td (${PDFW.enc(s)}) Tj ET`);return D},
+      rect(x,y,w,h,rgb){c.push(`${rgb.join(' ')} rg ${x.toFixed(2)} ${(D.H-y-h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);return D},
+      line(x1,y1,x2,y2,w=.5,g=.8){c.push(`${w} w ${g} G ${x1.toFixed(2)} ${(D.H-y1).toFixed(2)} m ${x2.toFixed(2)} ${(D.H-y2).toFixed(2)} l S`);return D},
+      pages:()=>P.length,onPage(i){c=P[i];return D},
+      bytes(){const O=[];const add=s=>{O.push(s);return O.length};
+        add('<< /Type /Catalog /Pages 2 0 R >>');add('');add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+        const kids=[];for(const pg of P){const st=pg.join('\n'),ci=add(`<< /Length ${st.length} >>\nstream\n${st}\nendstream`);kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${D.W} ${D.H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ci} 0 R >>`))}
+        O[1]=`<< /Type /Pages /Kids [${kids.map(k=>k+' 0 R').join(' ')}] /Count ${kids.length} >>`;
+        let out='%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';const off=[];O.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+        const xr=out.length;out+=`xref\n0 ${O.length+1}\n0000000000 65535 f \n`+off.map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${O.length+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+        const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;return u}};
+    return D}
+};
+/* tramos de un periodo: [{d,t1,d2,t2 (hora elegida), dep, arr, f, bl (min), sit, fl, fn, nodet}] */
+function logLegs(a0,a1,o){const c=crew(S.uid),tz=IANA[(c.base||'MAD').toUpperCase()]||'Europe/Madrid',L=[],U=(d,t)=>{const x=new Date(FTL.at(d,t,tz)).toISOString();return{d:x.slice(0,10),t:x.slice(11,16)}};
+  for(const a of RAD.flights()){const fl=a.flota||'',fn=a.funcion||c.puesto||'';
+    if(a.legs&&a.legs.length){for(const l of a.legs){if(l.d<a0||l.d>a1||(l.s&&!o.sit))continue;const ms1=FTL.at(l.d,l.t1,tz),ms2=FTL.at(l.d2||l.d,l.t2,tz),x=o.utc?U(l.d,l.t1):{d:l.d,t:l.t1},y=o.utc?U(l.d2||l.d,l.t2):{d:l.d2||l.d,t:l.t2};
+        L.push({d:x.d,t1:x.t,t2:y.t,nx:y.d!==x.d,dep:l.o,arr:l.a,f:l.f,bl:Math.max(0,Math.round((ms2-ms1)/6e4)),sit:!!l.s,fl,fn})}}
+    else{const DU=a.duties&&a.duties.length?a.duties:[{d1:a.d1,r:a.route,bl:a.bloque}],FN=String(a.flight||'').split(/\s+/).filter(Boolean),RN=DU.map(du=>String(du.r||a.route||'').split(/[–—-]/).map(x=>x.trim()).filter(Boolean)),ok=FN.length===RN.reduce((t,r)=>t+Math.max(1,r.length-1),0);let fi=0;
+      DU.forEach((du,k)=>{const r=RN[k],nf=Math.max(1,r.length-1),fx=ok?FN.slice(fi,fi+nf).join(' '):'';fi+=nf;const d=du.d1||a.d1;if(d<a0||d>a1)return;
+        const bl=du.bl!=null?du.bl:(a.duties||[]).length>1?null:(a.bloque??null);L.push({d,t1:'',t2:'',nl:nf,dep:r[0]||'',arr:r.at(-1)||'',via:r.length>2?r.join('–'):'',f:fx||(DU.length>1?'':String(a.flight||'')),bl,sit:false,fl,fn,nodet:true})})}}
+  return L.sort((p,q)=>(p.d+p.t1)<(q.d+q.t1)?-1:1)}
+const hm=m=>Math.floor(m/60)+':'+pad(m%60),dmy=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
+function logBuild(a0,a1,o){const c=crew(S.uid),L=logLegs(a0,a1,o),D=PDFW.doc(),M=36,ink=[.07,.11,.17],mut=[.36,.4,.47],blue=[.17,.36,.6];
+  const cols=[['Fecha',58],['Vuelo',58],['Desde',40],['Hasta',40],['Salida',44],['Llegada',48],['Block',40],['Avión',44],['Función',48],['Nota',103]];
+  let y=0,pg=0;const top=()=>{D.page();pg++;D.rect(0,0,D.W,64,[.07,.11,.17]).text(M,30,'Logbook · Registro de vuelos',16,true,[1,1,1]).text(M,48,[c.name,PUESTO[c.puesto]||c.puesto,coName()||c.company,c.base?'base '+c.base:'',c.emp?'nº '+c.emp:''].filter(Boolean).join(' · '),9,false,[.73,.8,.89]);
+      D.text(D.W-M,30,'Del '+dmy(a0)+' al '+dmy(a1),10,true,[1,1,1],'r').text(D.W-M,48,o.utc?'Horas en UTC':'Horas de tu base ('+(c.base||'MAD')+')',9,false,[.73,.8,.89],'r');
+      y=86;let x=M;D.rect(M,y-11,D.W-2*M,16,[.93,.95,.97]);for(const [h,w] of cols){D.text(h==='Block'?x+w-6:x+3,y,h,8,true,mut,h==='Block'?'r':'l');x+=w}y+=16};
+  const row=(v,shade)=>{if(y>D.H-60)top();if(shade)D.rect(M,y-10,D.W-2*M,14,[.975,.98,.985]);let x=M;v.forEach((s,i)=>{const [h,w]=cols[i];D.text(h==='Block'?x+w-6:x+3,y,PDFW.fit(s,8.2,false,w-6),8.2,false,h==='Nota'?mut:ink,h==='Block'?'r':'l');x+=w});y+=14};
+  const sub=(lbl,T)=>{if(y>D.H-60)top();D.line(M,y-9,D.W-M,y-9,.6,.75).text(M+3,y+2,lbl,8.2,true,blue).text(M+cols.slice(0,7).reduce((t,x)=>t+x[1],0)-6,y+2,hm(T.bl),8.2,true,blue,'r').text(M+cols.slice(0,8).reduce((t,x)=>t+x[1],0)+3,y+2,T.n+' tramo'+(T.n===1?'':'s')+(T.sn?' + '+T.sn+' en situación':'')+(T.nb?' · '+T.nb+' sin block':''),8.2,false,mut);y+=20};
+  top();const tot={bl:0,n:0,sb:0,sn:0,nb:0,fl:{}},mon={};let cur='',i=0;
+  const close=()=>{if(cur)sub('Total '+mesTxt(cur),mon[cur])};
+  for(const l of L){const m=l.d.slice(0,7);if(m!==cur){close();cur=m;mon[m]={bl:0,n:0,sn:0,nb:0}}
+    row([dmy(l.d),l.f,l.dep,l.arr,l.t1||'—',l.t2?l.t2+(l.nx?' +1':''):'—',l.bl==null?'—':hm(l.bl),l.fl,l.fn,l.sit?'Situación':l.nodet?(l.via||'Sin detalle de tramos'):''],i++%2);
+    const b=l.bl||0,k=l.nl||1;if(l.sit){tot.sb+=b;tot.sn++;mon[m].sn++}else{tot.bl+=b;tot.n+=k;mon[m].bl+=b;mon[m].n+=k;if(l.bl==null){tot.nb++;mon[m].nb++}if(l.fl)tot.fl[l.fl]=(tot.fl[l.fl]||0)+b}}
+  close();if(!L.length){D.text(M,y+6,'No hay vuelos importados entre esas fechas.',10,false,mut);y+=24}
+  const R=[['Tramos operados',String(tot.n)],['Horas block',hm(tot.bl)],['Días con vuelo',String(new Set(L.filter(x=>!x.sit).map(x=>x.d)).size)]].concat(tot.sn?[['En situación',tot.sn+' tramo'+(tot.sn===1?'':'s')+' · '+hm(tot.sb)]]:[]).concat(Object.entries(tot.fl).map(([k,v])=>['Block en '+k,hm(v)])).concat(tot.nb?[['Sin block conocido',tot.nb+' servicio'+(tot.nb===1?'':'s')]]:[]);
+  const hb=34+Math.ceil(R.length/3)*24;if(y>D.H-hb-70)top();y+=6;D.rect(M,y,D.W-2*M,hb,[.93,.95,.97]).text(M+12,y+20,'Resumen del periodo',11,true,ink);
+  R.forEach(([k,v],j)=>{const cx=M+12+(j%3)*((D.W-2*M-24)/3),cy=y+40+Math.floor(j/3)*24;D.text(cx,cy,k,8,false,mut).text(cx,cy+11,v,10,true,ink)});
+  if(L.some(x=>x.nodet))D.text(M,y+hb+14,'Algunos servicios se importaron antes de que Crewora guardase cada tramo: vuelve a importar esos meses para verlos completos.',7.5,false,mut);
+  const n=D.pages(),today=new Date().toISOString().slice(0,10);for(let k=0;k<n;k++)D.onPage(k).line(M,D.H-34,D.W-M,D.H-34,.5,.85).text(M,D.H-22,'Crewora · Generado el '+dmy(today)+' con las programaciones importadas. No es un documento oficial.',7.5,false,mut).text(D.W-M,D.H-22,'Página '+(k+1)+' de '+n,7.5,false,mut,'r');
+  return{bytes:D.bytes(),n:tot.n,bl:tot.bl,sn:tot.sn}}
+function logSheet(){const t=new Date(),m0=new Date(Date.UTC(t.getFullYear(),t.getMonth()-1,1)).toISOString().slice(0,10),m1=new Date(Date.UTC(t.getFullYear(),t.getMonth(),0)).toISOString().slice(0,10);
+  sheet(`<h2>Logbook</h2><p class="sub">Elige las fechas y crea un PDF con tus vuelos. Para que refleje lo que de verdad volaste, importa la programación realizada de esos meses.</p>
+<form id="fLog" class="frm" novalidate onsubmit="return false"><div class="grid2"><label class="f">Desde<input type="date" name="l0" value="${m0}"></label><label class="f">Hasta<input type="date" name="l1" value="${m1}"></label></div>
+<div class="btns"><button type="button" class="btn sm" data-a="logq" data-q="m">Mes pasado</button><button type="button" class="btn sm" data-a="logq" data-q="y">Este año</button><button type="button" class="btn sm" data-a="logq" data-q="12">Últimos 12 meses</button><button type="button" class="btn sm" data-a="logq" data-q="all">Todo</button></div>
+<label class="f">Horas<select name="lu"><option value="1">UTC (como en los logbooks)</option><option value="">Hora de mi base</option></select></label><div class="btns"><label class="tg"><input type="checkbox" name="ls" checked><span>Incluir vuelos en situación</span></label></div></form>
+<div id="logOut" class="prop"></div>
+<div class="acts"><button class="btn" data-a="close">Cerrar</button><button class="btn pri" data-a="logpdf">Crear PDF</button></div>`);logPrev()}
+const logOpt=()=>{const f=$('#fLog');return f?{a0:f.l0.value,a1:f.l1.value,utc:!!f.lu.value,sit:f.ls.checked}:null};
+function logPrev(){const o=logOpt(),out=$('#logOut');if(!o||!out)return;if(!o.a0||!o.a1||o.a0>o.a1){out.innerHTML='<p class="sub" style="margin:0">Elige una fecha de inicio anterior a la de fin.</p>';return}
+  const L=logLegs(o.a0,o.a1,o),op=L.filter(x=>!x.sit),nt=op.reduce((t,x)=>t+(x.nl||1),0),bl=op.reduce((t,x)=>t+(x.bl||0),0),nd=L.filter(x=>x.nodet).length;
+  out.innerHTML=L.length?`<b>${nt} tramo${nt===1?'':'s'} · ${hm(bl)} h block</b>${L.length>op.length?`<p class="sub" style="margin:4px 0 0">Y ${L.length-op.length} en situación (se cuentan aparte).</p>`:''}<p class="sub" style="margin:4px 0 0">Del ${esc(fd(L[0].d))} al ${esc(fd(L.at(-1).d))}.${nd?' '+nd+' servicio'+(nd>1?'s':'')+' sin detalle de tramos (importados antes de esta versión). Vuelve a importar ese mes para verlos tramo a tramo.':''}</p>`:'<p class="sub" style="margin:0">No hay vuelos importados entre esas fechas.</p>'}
+function logQuick(q){const f=$('#fLog');if(!f)return;const t=new Date(),iso=d=>d.toISOString().slice(0,10),Y=t.getFullYear(),M=t.getMonth(),today=iso(t);
+  if(q==='m'){f.l0.value=iso(new Date(Date.UTC(Y,M-1,1)));f.l1.value=iso(new Date(Date.UTC(Y,M,0)))}else if(q==='y'){f.l0.value=Y+'-01-01';f.l1.value=today}
+  else if(q==='12'){f.l0.value=FTL.addD(today,-364);f.l1.value=today}else{const F=RAD.flights().map(a=>a.d1).sort();f.l0.value=F[0]||Y+'-01-01';f.l1.value=today}logPrev()}
+function logPdf(){const o=logOpt();if(!o||!o.a0||!o.a1||o.a0>o.a1){toast('Revisa las fechas');return}const R=logBuild(o.a0,o.a1,o);if(!R.n&&!R.sn){toast('No hay vuelos entre esas fechas');return}
+  const name='Logbook '+o.a0+' a '+o.a1+'.pdf',file=new File([R.bytes],name,{type:'application/pdf'});
+  if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'Logbook'}).catch(e=>{if(e&&e.name!=='AbortError')logOpen(file,name)});return}
+  logOpen(file,name)}
+function logOpen(file,name){const u=URL.createObjectURL(file);if(isIOS()){const w=window.open(u,'_blank');if(!w)location.href=u}else{const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove()}setTimeout(()=>URL.revokeObjectURL(u),120000)}
+
 /* Buscador: radiación estimada de ida y vuelta a cada destino desde tu base, para comparar */
 function radSheet(){const b=(crew(S.uid).base||'MAD').toUpperCase(),from=RAD.AP[b]?b:'MAD';
   sheet(`<h2>Radiación por destino</h2><p class="sub">Ida y vuelta, estimada para este año. Escribe un destino o compáralos todos.</p>
@@ -1619,6 +1694,7 @@ document.addEventListener('click',async e=>{
   else if(a==='resm'){RESM=mesAdd(RESM,+b.dataset.st);renderOptCards()}
   else if(a==='radm'){RADM=mesAdd(RADM,+b.dataset.st);renderOptCards()}
   else if(a==='radcmp')radSheet();
+  else if(a==='logb')logSheet();else if(a==='logq')logQuick(b.dataset.q);else if(a==='logpdf')logPdf();
   else if(a==='fxu')fxLoad(true);
   else if(a==='fxd'||a==='fxs'){const f=$('#fFx');if(f&&f.elements.fxf.value){const E=f.elements;if(a==='fxs'){const x=E.fxf.value;E.fxf.value=E.fxt.value;E.fxt.value=x}else{E.fxf.value=b.dataset.c;E.fxt.value=FX.home}fxRun()}}
   else if(a==='findDates'){const t=new Date();t.setDate(t.getDate()+1);findSheet(ymd(t),ymd(t))}
@@ -1676,12 +1752,12 @@ document.addEventListener('change',e=>{const t=e.target;
   const k={fBase:'base',fFlota:'flota',fPuesto:'puesto',fMes:'mes'}[t.id];if(k){S.f[k]=t.value;renderBoard()}
   if(t.id==='fit'){S.fit=t.checked;renderBoard()}
   if(t.id==='shr'){t.disabled=true;(t.checked?syncRoster(S.sched).then(ok=>{if(ok)toast('Programación compartida')}):write(()=>A.rosterDel(),'Ya no compartes tu programación')).finally(()=>{if(t.isConnected)t.disabled=false})}
-  if(t.closest('#fChk'))chkCalc();if(t.closest('#fFtl'))ftlRun(t);if(t.closest('#fFx'))fxRun();if(t.closest('#fRad'))radList();if(t.closest('#fNom')&&t.name!=='nf')nomRun();
+  if(t.closest('#fChk'))chkCalc();if(t.closest('#fFtl'))ftlRun(t);if(t.closest('#fFx'))fxRun();if(t.closest('#fRad'))radList();if(t.closest('#fLog'))logPrev();if(t.closest('#fNom')&&t.name!=='nf')nomRun();
   if(t.id==='impPdf'||t.id==='impImg')impFile(t);if(t.name==='nf'&&t.closest('#fNom'))nomFile(t);if(t.closest('#opts'))optToggle(t);
   if(t.closest('#fImp'))impCalc();
   if(t.closest('#fFind'))findCalc();
 });
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){S.f.q=t.value;renderBoard()}if(t.closest('#fProfile'))S.pfDirty=true;if(t.closest('#fChk'))chkCalc();if(t.closest('#fFtl'))ftlRun(t);if(t.closest('#fFx'))fxRun();if(t.closest('#fRad'))radList();if(t.closest('#fNom')&&t.name!=='nf')nomRun();if(t.closest('#fImp'))impCalc();
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){S.f.q=t.value;renderBoard()}if(t.closest('#fProfile'))S.pfDirty=true;if(t.closest('#fChk'))chkCalc();if(t.closest('#fFtl'))ftlRun(t);if(t.closest('#fFx'))fxRun();if(t.closest('#fRad'))radList();if(t.closest('#fLog'))logPrev();if(t.closest('#fNom')&&t.name!=='nf')nomRun();if(t.closest('#fImp'))impCalc();
   const fp=t.closest('#fProp');if(fp){propChecks();if(fp.dataset.force){delete fp.dataset.force;fp.querySelector('button.pri').textContent='Enviar propuesta'}}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
 addEventListener('hashchange',route);
